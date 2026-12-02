@@ -24,20 +24,37 @@ public class ClassroomModule {
     /** 查询指定校区所有满足条件的教室。空字符串代表不限定该条件。 */
     public PagedResult<Classroom> search(String year, Term term, String campusId,
                                           String classroomName, String buildingCode) throws IOException {
-        return search(year, term, campusId, classroomName, buildingCode, new PageQuery());
+        return search(year, term, campusId, classroomName, buildingCode, "", "", new PageQuery());
     }
 
     /** 查询指定校区所有满足条件的教室，支持 jqGrid 分页。 */
     public PagedResult<Classroom> search(String year, Term term, String campusId,
-                                          String classroomName, String buildingCode, PageQuery page) throws IOException {
+                                          String classroomName, String buildingCode,
+                                          PageQuery page) throws IOException {
+        return search(year, term, campusId, classroomName, buildingCode, "", "", page);
+    }
+
+    /**
+     * 查询指定校区所有满足条件的教室，可按起始/结束节次筛选（qssj/jssj），支持 jqGrid 分页。
+     *
+     * <p>{@code startPeriod}/{@code endPeriod} 传空字符串表示不限定节次；节次用教务展示的
+     * 「节」数字表示（如 1-2 节 = startPeriod "1"、endPeriod "2"）。</p>
+     *
+     * <p>注意：qssj/jssj 的取值格式来自接口文档的参数表，尚未用真实账号单独验证过筛选效果；
+     * 服务端若忽略这两个参数，结果会退化为「该学期全部教室 + 其它筛选条件下发」。</p>
+     */
+    public PagedResult<Classroom> search(String year, Term term, String campusId,
+                                          String classroomName, String buildingCode,
+                                          String startPeriod, String endPeriod,
+                                          PageQuery page) throws IOException {
         session.ensureLogin();
         Map<String, String> data = page.toMap(new LinkedHashMap<>() {{
             put("xnm", year);
             put("xqm", term.code());
             put("xqh_id", campusId);
             put("jyfs", "1");
-            put("qssj", "");
-            put("jssj", "");
+            put("qssj", startPeriod != null ? startPeriod : "");
+            put("jssj", endPeriod != null ? endPeriod : "");
             put("cdmc", classroomName != null ? classroomName : "");
             put("lh", buildingCode != null ? buildingCode : "");
             put("cdlb_id", "");

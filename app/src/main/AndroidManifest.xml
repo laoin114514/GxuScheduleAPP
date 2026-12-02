@@ -55,6 +55,17 @@
             android:name=".GpaActivity"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 教务只读查询页：入口在工具页「教务查询」分组 / 「教室查询」，
+             全部走 gxuJwxtJavaClient 的只读模块，不涉及任何教务写操作 -->
+        <!-- 教室名关键字输入框：键盘弹出时压缩页面而不是盖住结果区 -->
+        <activity
+            android:name=".ClassroomQueryActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClassScheduleActivity" />
+        <activity android:name=".CourseSelectionActivity" />
+        <activity android:name=".OnlineLearningActivity" />
+        <activity android:name=".LevelExamActivity" />
+
         <!-- 内置浏览器：应用内所有网页跳转的统一宿主（见 ui/browser/InAppBrowser）。
              不导出，只允许 App 内部通过 Intent 打开；问卷有输入框，键盘弹出时压缩页面。 -->
         <activity
