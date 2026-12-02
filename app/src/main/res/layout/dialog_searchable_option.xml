@@ -3,6 +3,7 @@
      用于「空闲教室」页的周次 / 教学楼选择（教学楼有 60 项，需要搜索过滤）。
      视觉沿用 SelectionDialog：暗色半透明卡片 + 圆角 + 主题色装饰线。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ll_dialog_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"

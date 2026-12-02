@@ -10,10 +10,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.feedback.AppToast
@@ -28,8 +32,12 @@ import kotlin.math.roundToInt
  * 用于「空闲教室」页的周次 / 教学楼选择：教学楼实测有 60 项，横向 chips 完全不可用，
  * 这里改成「点字段 → 弹窗内搜索 + 点选」，选项再多也能几秒内定位。
  *
- * 视觉与交互沿用 [SelectionDialog]：暗色半透明卡片、主题色装饰线、选中行主题色淡底 +
- * 选中标记；点行即选中并关闭，底部「取消」只关闭。
+ * 输入法处理（修复「搜索框无法正常打字」）：
+ * - 弹窗显示时主动聚焦搜索框并 `showSoftInput`（部分 ROM 上自定义 Dialog 不会自动弹键盘）；
+ * - 窗口设置 `SOFT_INPUT_ADJUST_RESIZE`，让弹窗整体被抬到键盘上方（搜索框/取消键不会被遮住）；
+ *   部分 ROM 会把 IME insets 派发给弹窗，监听器再把列表从 6 行压到 3 行，小屏上也放得下；
+ * - 过滤时不再 `removeAllViews` 重建行，而是预先建好所有行、只切换可见性，
+ *   避免每次按键都触发整窗重新布局打断输入法组合输入（中文输入法尤其明显）。
  */
 class SearchableOptionDialog private constructor(
     context: Context,
@@ -41,15 +49,22 @@ class SearchableOptionDialog private constructor(
 ) : Dialog(context, R.style.RoundedDialog) {
 
     private val primaryColor: Int by lazy { ThemeManager.currentPalette(context).primary }
-
     private val density = context.resources.displayMetrics.density
 
     /** 当前过滤后的选项下标（保持原始 options 下标，回调用） */
     private var filteredIndexes: List<Int> = options.indices.toList()
 
+    private lateinit var dialogRoot: LinearLayout
     private lateinit var optionsContainer: LinearLayout
     private lateinit var optionsScroll: ScrollView
     private lateinit var emptyView: TextView
+    private lateinit var searchView: EditText
+
+    /** 每个选项对应的行视图 + 原始下标；过滤只切可见性，不重建 */
+    private val rows = mutableListOf<Pair<Int, LinearLayout>>()
+
+    /** 当前列表最多显示几行（IME 弹起时压到 3 行） */
+    private var visibleRows = MAX_VISIBLE_ROWS
 
     private fun dp(value: Int): Int = (value * density).roundToInt()
 
@@ -62,11 +77,15 @@ class SearchableOptionDialog private constructor(
         setupWindow()
         setupTitle()
         setupAccentLine()
+        dialogRoot = findViewById(R.id.ll_dialog_root)
         optionsContainer = findViewById(R.id.ll_dialog_options)
         optionsScroll = findViewById(R.id.sv_dialog_options)
         emptyView = findViewById(R.id.tv_dialog_empty)
+        searchView = findViewById(R.id.et_dialog_search)
+        buildOptionRows()
         setupSearch()
-        renderOptions()
+        applyFilter("")
+        scrollToSelectedIfNeeded()
         findViewById<TextView>(R.id.btn_dialog_cancel).setOnClickListener { dismiss() }
     }
 
@@ -76,7 +95,14 @@ class SearchableOptionDialog private constructor(
             val screenWidth = context.resources.displayMetrics.widthPixels
             setLayout(min((screenWidth * 0.85f).roundToInt(), dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // 自定义 Dialog 的软键盘行为要自己声明：不加 ADJUST_RESIZE 时，部分 ROM 会
+            // 让键盘盖住弹窗、或干脆不给弹窗弹键盘（用户反馈的「输入法无法正常打字」）
+            setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                        WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED
+            )
         }
+        setCanceledOnTouchOutside(true)
     }
 
     private fun setupTitle() {
@@ -96,47 +122,89 @@ class SearchableOptionDialog private constructor(
     }
 
     private fun setupSearch() {
-        val search = findViewById<EditText>(R.id.et_dialog_search)
         if (searchHint == null || options.size <= 8) {
-            // 选项不多时不需要搜索框，省一屏高度
-            search.visibility = View.GONE
+            // 选项不多（如周次 19 项但用不到过滤）时不需要搜索框，省一屏高度
+            searchView.visibility = View.GONE
             return
         }
-        search.hint = searchHint
-        search.addTextChangedListener(object : TextWatcher {
+        searchView.hint = searchHint
+        searchView.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
-                filterOptions(s?.toString().orEmpty())
+                applyFilter(s?.toString().orEmpty())
             }
         })
-    }
-
-    private fun filterOptions(query: String) {
-        filteredIndexes = filterOptionIndexes(options, query)
-        renderOptions()
-    }
-
-    private fun renderOptions() {
-        optionsContainer.removeAllViews()
-        emptyView.isVisible = filteredIndexes.isEmpty()
-        filteredIndexes.forEach { index ->
-            optionsContainer.addView(createOptionRow(options[index], index))
+        searchView.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideIme()
+                true
+            } else {
+                false
+            }
         }
-        // 最多显示 6 行，超出在弹窗内滚动
+
+        // 弹窗显示后主动聚焦 + 弹键盘，并监听 IME 高度调整列表行数
+        searchView.post {
+            searchView.requestFocus()
+            val imm = context.getSystemService(InputMethodManager::class.java)
+            imm?.showSoftInput(searchView, InputMethodManager.SHOW_IMPLICIT)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(dialogRoot) { _, insets ->
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            updateVisibleRows(if (imeBottom > 0) IME_VISIBLE_ROWS else MAX_VISIBLE_ROWS)
+            insets
+        }
+        ViewCompat.requestApplyInsets(dialogRoot)
+    }
+
+    /** 打开时把当前选中项滚到第一行，周次（19 项）/ 教学楼（60 项）不用手动翻找 */
+    private fun scrollToSelectedIfNeeded() {
+        if (selectedIndex < 0 || selectedIndex >= options.size) return
+        optionsScroll.post {
+            if (optionsScroll.height > 0) {
+                optionsScroll.scrollTo(0, selectedIndex * dp(ROW_HEIGHT_DP))
+            }
+        }
+    }
+
+    private fun updateVisibleRows(rowCount: Int) {
+        if (rowCount == visibleRows) return
+        visibleRows = rowCount
+        applyOptionsHeight()
+    }
+
+    // ── 选项行 ────────────────────────────────────────────────
+
+    /** 一次性建好所有行并加进容器，过滤时只切换可见性（避免每次按键重建视图打断输入法） */
+    private fun buildOptionRows() {
+        optionsContainer.removeAllViews()
+        rows.clear()
+        options.forEachIndexed { index, option ->
+            val row = createOptionRow(option, index)
+            rows += index to row
+            optionsContainer.addView(row)
+        }
+    }
+
+    private fun applyFilter(query: String) {
+        filteredIndexes = filterOptionIndexes(options, query)
+        val visibleSet = filteredIndexes.toHashSet()
+        rows.forEach { (index, row) -> row.isVisible = index in visibleSet }
+        emptyView.isVisible = filteredIndexes.isEmpty()
         optionsScroll.isVisible = filteredIndexes.isNotEmpty()
         if (filteredIndexes.isNotEmpty()) {
-            val visibleRows = min(filteredIndexes.size, MAX_VISIBLE_ROWS)
-            optionsScroll.layoutParams = optionsScroll.layoutParams.apply {
-                height = visibleRows * dp(ROW_HEIGHT_DP)
-            }
-            // 打开时把当前选中项滚到可视区域
-            val selectedPos = filteredIndexes.indexOf(selectedIndex)
-            if (selectedPos > 0) {
-                optionsScroll.post {
-                    optionsScroll.scrollTo(0, selectedPos * dp(ROW_HEIGHT_DP))
-                }
-            }
+            applyOptionsHeight()
+            // 每次过滤后回到顶部，避免停留在旧滚动位置看不到匹配项
+            optionsScroll.scrollTo(0, 0)
+        }
+    }
+
+    private fun applyOptionsHeight() {
+        val count = min(filteredIndexes.size, visibleRows)
+        if (count <= 0) return
+        optionsScroll.layoutParams = optionsScroll.layoutParams.apply {
+            height = count * dp(ROW_HEIGHT_DP)
         }
     }
 
@@ -196,9 +264,17 @@ class SearchableOptionDialog private constructor(
         return column
     }
 
+    private fun hideIme() {
+        val imm = context.getSystemService(InputMethodManager::class.java) ?: return
+        imm.hideSoftInputFromWindow(searchView.windowToken, 0)
+    }
+
     companion object {
         private const val ROW_HEIGHT_DP = 52
         private const val MAX_VISIBLE_ROWS = 6
+
+        /** 键盘弹起时只留 3 行，保证弹窗整体在键盘上方（小屏 + 大字号也不会被挡住） */
+        private const val IME_VISIBLE_ROWS = 3
 
         /**
          * 弹出可搜索单选弹窗。

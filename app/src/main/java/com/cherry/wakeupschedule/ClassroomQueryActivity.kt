@@ -3,9 +3,11 @@ package com.cherry.wakeupschedule
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.format.DateFormat
 import android.view.View
-import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.WindowCompat
@@ -26,18 +28,31 @@ import com.cherry.wakeupschedule.ui.component.themeColor
 import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.screen.classroom.ClassroomAdapter
+import com.cherry.wakeupschedule.ui.screen.classroom.ClassroomQueryMode
 import com.cherry.wakeupschedule.ui.screen.classroom.DEFAULT_PERIOD_BLOCKS
 import com.cherry.wakeupschedule.ui.screen.classroom.PeriodBlock
+import com.cherry.wakeupschedule.ui.screen.classroom.allWeeksMaskOf
+import com.cherry.wakeupschedule.ui.screen.classroom.blockTimeRange
+import com.cherry.wakeupschedule.ui.screen.classroom.classroomEmptyMessage
+import com.cherry.wakeupschedule.ui.screen.classroom.dateForWeekDay
+import com.cherry.wakeupschedule.ui.screen.classroom.dateForWeekLocal
 import com.cherry.wakeupschedule.ui.screen.classroom.defaultPeriodBlockIndex
+import com.cherry.wakeupschedule.ui.screen.classroom.formatMinutes
+import com.cherry.wakeupschedule.ui.screen.classroom.isValidTimeRange
 import com.cherry.wakeupschedule.ui.screen.classroom.isoWeekday
+import com.cherry.wakeupschedule.ui.screen.classroom.noFreeRoomMessage
 import com.cherry.wakeupschedule.ui.screen.classroom.periodMaskOf
 import com.cherry.wakeupschedule.ui.screen.classroom.resultHeaderText
+import com.cherry.wakeupschedule.ui.screen.classroom.timeRangeLabel
 import com.cherry.wakeupschedule.ui.screen.classroom.weekOptionLabel
 import com.cherry.wakeupschedule.ui.screen.classroom.weekdayLabel
 import com.cherry.wakeupschedule.ui.screen.classroom.weekdayShortLabel
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
 import com.google.android.material.progressindicator.CircularProgressIndicator
+import com.google.android.material.timepicker.MaterialTimePicker
+import com.google.android.material.timepicker.TimeFormat
+import com.gxu.jwxt.JwxtClient
 import com.gxu.jwxt.model.CampusBuilding
 import com.gxu.jwxt.model.CampusPeriod
 import com.gxu.jwxt.model.Classroom
@@ -50,19 +65,19 @@ import java.util.Calendar
 import kotlin.math.roundToInt
 
 /**
- * 空闲教室查询页（v0.5.15 重做）。
+ * 空闲教室查询页（v0.5.15）。
  *
- * **语义**：查的是「某周、星期几、某几节还空着的教室」，不是全校教室目录。
- * 教务接口参数语义已于 2026-12-02 用真实账号抓包确认（见 `gxuJwxtJavaClient/docs/api.md` §7.1）：
- * `jyfs=0` + `zcd`（周次位掩码）/ `xqj`（星期）/ `jcd`（节次位掩码）。
+ * **语义**：查的是「某周、星期几、某时段还空着的教室」，不是全校教室目录。
+ * 两种查询方式（可通过顶部按钮切换，对应教务页面两种 jyfs 模式，均于 2026-12-02 真实账号验证）：
+ * - **按节次**：周次 + 星期 + 节次（两节一档）→ `jyfs=0` + `zcd/xqj/jcd` 位掩码；
+ * - **按时间段**：周次 + 星期换算成实际日期 + 任意起止时间 → `jyfs=1` + `qssj/jssj/qssd/jssd`；
+ *   实测与节次模式等价（如 2026-12-02 14:00-15:30 = 第13周周三 5-6 节 = 1445 间）。
  *
- * 查询条件：
- * - 周次：点字段 → [SearchableOptionDialog] 弹窗选择（带每周日期范围）；
- * - 星期：周一~周日 chips（默认今天）；
- * - 节次：两节一档 chips（默认当前正在上/下一档）；
- * - 教学楼：点字段 → 可搜索弹窗（60 栋楼，横向 chips 已证明不可用）。
+ * **查具体教室**：输入教室名关键字（`cdmc`），查这间教室在所选时段是否空闲；
+ * 若有空闲结果则列出该教室；结果为空时再查一次教室目录，区分「被占用」和「教室名不存在」。
  *
- * 结果按教学楼分组展示；结果较多时分页「加载更多」，超过 [MAX_LOADED_ROOMS] 后提示用教学楼筛选缩小范围。
+ * 选项数据：周次来自 `cdjy_cxQtlb.html`、教学楼/节次来自 `cdjy_cxXqjc.html`、
+ * 周次↔日期换算来自 `cdjy_cxDateInforma.html`（一次拉全学期 133 个日期，节假日以教务为准）。
  */
 class ClassroomQueryActivity : BaseActivity() {
 
@@ -75,6 +90,13 @@ class ClassroomQueryActivity : BaseActivity() {
     private lateinit var tvBuildingValue: TextView
     private lateinit var llWeekdays: LinearLayout
     private lateinit var llPeriods: LinearLayout
+    private lateinit var llQueryModes: LinearLayout
+    private lateinit var llPeriodSection: LinearLayout
+    private lateinit var llTimeSection: LinearLayout
+    private lateinit var tvStartTime: TextView
+    private lateinit var tvEndTime: TextView
+    private lateinit var tvQueryDate: TextView
+    private lateinit var etClassroomKeyword: EditText
     private lateinit var btnQuery: View
     private lateinit var btnLoadMore: TextView
     private lateinit var tvResultHeader: TextView
@@ -92,14 +114,24 @@ class ClassroomQueryActivity : BaseActivity() {
     /** 节次档位（默认两节一档；服务端节次数更少时裁剪） */
     private var periodBlocks: List<PeriodBlock> = DEFAULT_PERIOD_BLOCKS
 
-    /** 每个档位的分钟区间，用于算「当前正上哪一档」 */
+    /** 每个档位的分钟区间，用于算「当前正上哪一档」/时间段默认值 */
     private var blockRanges: List<IntRange> = emptyList()
+
+    /** 全学期日期换算（教务返回的每周一~周日实际日期，按周次展开） */
+    private var semesterDates: List<String> = emptyList()
 
     private var currentWeek = 1
     private var selectedWeek = 1
     private var selectedWeekday = 1
     private var selectedBlockIndex = 0
     private var selectedBuilding: CampusBuilding? = null
+
+    /** 查询方式：按节次 / 按时间段 */
+    private var queryMode = ClassroomQueryMode.BY_PERIOD
+
+    /** 按时间段模式的起止时间（分钟），默认取当前节次档位的时间 */
+    private var startMinutes = 8 * 60
+    private var endMinutes = 9 * 60 + 40
 
     private val rooms = mutableListOf<Classroom>()
     private var currentPage = 1
@@ -111,15 +143,37 @@ class ClassroomQueryActivity : BaseActivity() {
     private var loadingMore = false
     private var requestedOnce = false
 
-    /** 上一次查询的参数快照：加载更多只追加数据，结果头文案必须用发起查询时的参数，避免和用户后来改的选择不一致 */
-    private data class QuerySnapshot(
+    /**
+     * 一次查询的完整参数快照：加载更多时复用（结果头文案也用快照，避免和用户后来改的选择不一致）。
+     */
+    private data class QueryRequest(
+        val mode: ClassroomQueryMode,
         val week: Int,
         val weekday: Int,
         val blockLabel: String,
-        val buildingLabel: String
+        val periodMask: Int,
+        val date: String,
+        val startMinutes: Int,
+        val endMinutes: Int,
+        val buildingCode: String,
+        val buildingLabel: String,
+        val keyword: String
+    ) {
+        val slotLabel: String
+            get() = if (mode == ClassroomQueryMode.BY_PERIOD) blockLabel
+            else timeRangeLabel(startMinutes, endMinutes)
+
+        val fullSlotLabel: String
+            get() = "第${week}周 ${weekdayLabel(weekday)} $slotLabel"
+    }
+
+    /** 一次查询的返回：空闲结果 + （查教室时）名称匹配的目录条数，用于区分「被占用」和「不存在」 */
+    private data class QueryOutcome(
+        val free: PagedResult<Classroom>,
+        val directoryMatches: Int?
     )
 
-    private var lastSnapshot: QuerySnapshot? = null
+    private var lastRequest: QueryRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,6 +187,13 @@ class ClassroomQueryActivity : BaseActivity() {
         tvBuildingValue = findViewById(R.id.tv_building_value)
         llWeekdays = findViewById(R.id.ll_weekdays)
         llPeriods = findViewById(R.id.ll_periods)
+        llQueryModes = findViewById(R.id.ll_query_modes)
+        llPeriodSection = findViewById(R.id.ll_period_section)
+        llTimeSection = findViewById(R.id.ll_time_section)
+        tvStartTime = findViewById(R.id.tv_start_time)
+        tvEndTime = findViewById(R.id.tv_end_time)
+        tvQueryDate = findViewById(R.id.tv_query_date)
+        etClassroomKeyword = findViewById(R.id.et_classroom_keyword)
         btnQuery = findViewById(R.id.btn_query)
         btnLoadMore = findViewById(R.id.btn_load_more)
         tvResultHeader = findViewById(R.id.tv_result_header)
@@ -168,9 +229,20 @@ class ClassroomQueryActivity : BaseActivity() {
             setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
         }
         btnQuery.setOnClickListener { query() }
-        setupLoadMoreButton()
+        btnLoadMore.setOnClickListener { loadMore() }
         findViewById<View>(R.id.ll_week_field).setOnClickListener { showWeekPicker() }
         findViewById<View>(R.id.ll_building_field).setOnClickListener { showBuildingPicker() }
+        findViewById<View>(R.id.ll_start_time_field).setOnClickListener { showTimePicker(isStart = true) }
+        findViewById<View>(R.id.ll_end_time_field).setOnClickListener { showTimePicker(isStart = false) }
+        etClassroomKeyword.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideKeyboard()
+                query()
+                true
+            } else {
+                false
+            }
+        }
 
         initSemesterAndDefaults()
         if (JwxtAuthManager.isBound()) {
@@ -183,6 +255,7 @@ class ClassroomQueryActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         updateCurrentWeekText()
+        updateQueryDateLabel()
         // 从「绑定教务」页返回且绑定成功：重新初始化并自动查询一次
         if (!requestedOnce && JwxtAuthManager.isBound()) {
             initSemesterAndDefaults()
@@ -190,7 +263,7 @@ class ClassroomQueryActivity : BaseActivity() {
         }
     }
 
-    // ── 初始化：学期 / 当前周 / 默认节次 ─────────────────────
+    // ── 初始化：学期 / 当前周 / 默认节次 / 默认时间 ──────────────
 
     private fun initSemesterAndDefaults() {
         semester = SemesterManager.getCurrent()
@@ -201,11 +274,16 @@ class ClassroomQueryActivity : BaseActivity() {
         periodBlocks = DEFAULT_PERIOD_BLOCKS
         blockRanges = buildBlockRanges(emptyList())
         selectedBlockIndex = defaultPeriodBlockIndex(nowMinutes(), blockRanges)
+        queryMode = ClassroomQueryMode.BY_PERIOD
         updateCurrentWeekText()
         tvWeekValue.text = "第${selectedWeek}周"
         tvBuildingValue.text = "全部教学楼"
+        renderModeChips()
         renderWeekdayChips()
         renderPeriodChips()
+        applyDefaultTimesFromBlock()
+        applyModeVisibility()
+        updateQueryDateLabel()
     }
 
     private fun computeCurrentWeek(): Int {
@@ -235,10 +313,10 @@ class ClassroomQueryActivity : BaseActivity() {
         tvCurrentWeek.isVisible = true
     }
 
-    // ── 选项加载（周次 / 教学楼 / 节次时间） ──────────────────
+    // ── 选项加载（周次 / 教学楼 / 节次时间 / 日期换算） ──────────
 
     /**
-     * 拉一次周次列表、教学楼列表和节次定义，成功后自动查询一次。
+     * 拉一次周次列表、教学楼/节次定义和全学期日期换算，成功后自动查询一次。
      *
      * 三个接口互不依赖，分别 runCatching 降级：任何一个失败都不阻塞查询（用本地默认值兜底）。
      */
@@ -254,12 +332,20 @@ class ClassroomQueryActivity : BaseActivity() {
             val result = JwxtAuthManager.doWithAuth { client ->
                 val weekInfo = runCatching { client.classrooms().currentWeek(year, term, CAMPUS_ID) }.getOrNull()
                 val options = runCatching { client.classrooms().periodOptions(year, term, CAMPUS_ID) }.getOrNull()
-                weekInfo to options
+                val weekCount = weekInfo?.weeks?.size?.takeIf { it > 0 }
+                    ?: semester.totalWeeks.takeIf { it > 0 }
+                    ?: 20
+                // 教务按「周次+星期」给出全学期真实日期（含节假日），时间段查询需要具体日期
+                val dates = runCatching {
+                    client.classrooms().dates(year, term, "1,2,3,4,5,6,7", allWeeksMaskOf(weekCount).toString())
+                }.getOrNull()
+                Triple(weekInfo, options, dates)
             }
             if (isFinishing || isDestroyed) return@launch
-            result.onSuccess { (weekInfo, options) ->
+            result.onSuccess { (weekInfo, options, dates) ->
                 weeks = weekInfo?.weeks.orEmpty()
                 buildings = options?.buildings.orEmpty().sortedBy { it.name?.trim().orEmpty() }
+                semesterDates = dates.orEmpty()
                 applyPeriodOptions(options?.periods.orEmpty())
                 requestedOnce = true
                 query()
@@ -288,6 +374,8 @@ class ClassroomQueryActivity : BaseActivity() {
         selectedBlockIndex = defaultPeriodBlockIndex(nowMinutes(), blockRanges)
             .coerceIn(0, (periodBlocks.size - 1).coerceAtLeast(0))
         renderPeriodChips()
+        applyDefaultTimesFromBlock()
+        updateQueryDateLabel()
     }
 
     /**
@@ -302,10 +390,55 @@ class ClassroomQueryActivity : BaseActivity() {
             val endText = periods.firstOrNull { it.periodNumber == block.end }?.timeRange
                 ?.substringAfter("-", "")
                 ?: slots.firstOrNull { it.node == block.end }?.endTime
-            val startMinute = startText.toMinutesOrNull()
-            val endMinute = endText.toMinutesOrNull()
+            val startMinute = parseHM(startText)
+            val endMinute = parseHM(endText)
             if (startMinute != null && endMinute != null) startMinute..endMinute else IntRange.EMPTY
         }
+    }
+
+    // ── 查询方式切换 ──────────────────────────────────────────
+
+    private fun renderModeChips() {
+        llQueryModes.removeAllViews()
+        llQueryModes.addView(
+            createAppChip("按节次", queryMode == ClassroomQueryMode.BY_PERIOD) {
+                switchQueryMode(ClassroomQueryMode.BY_PERIOD)
+            }
+        )
+        llQueryModes.addView(
+            createAppChip("按时间段", queryMode == ClassroomQueryMode.BY_TIME) {
+                switchQueryMode(ClassroomQueryMode.BY_TIME)
+            }
+        )
+    }
+
+    private fun switchQueryMode(mode: ClassroomQueryMode) {
+        if (mode == queryMode) return
+        queryMode = mode
+        renderModeChips()
+        applyModeVisibility()
+        if (mode == ClassroomQueryMode.BY_TIME) {
+            // 切到时间段模式时，默认带入当前节次的时间，用户再改成任意时间
+            applyDefaultTimesFromBlock()
+        }
+        updateQueryDateLabel()
+    }
+
+    private fun applyModeVisibility() {
+        llPeriodSection.isVisible = queryMode == ClassroomQueryMode.BY_PERIOD
+        llTimeSection.isVisible = queryMode == ClassroomQueryMode.BY_TIME
+    }
+
+    private fun applyDefaultTimesFromBlock() {
+        val (start, end) = blockTimeRange(selectedBlockIndex, blockRanges)
+        startMinutes = start
+        endMinutes = end
+        updateTimeLabels()
+    }
+
+    private fun updateTimeLabels() {
+        tvStartTime.text = formatMinutes(startMinutes)
+        tvEndTime.text = formatMinutes(endMinutes)
     }
 
     // ── 选择器弹窗 ────────────────────────────────────────────
@@ -339,6 +472,7 @@ class ClassroomQueryActivity : BaseActivity() {
         ) { index ->
             selectedWeek = choices.getOrElse(index) { choices.first() }.first
             tvWeekValue.text = "第${selectedWeek}周"
+            updateQueryDateLabel()
         }
     }
 
@@ -366,6 +500,50 @@ class ClassroomQueryActivity : BaseActivity() {
         }
     }
 
+    private fun showTimePicker(isStart: Boolean) {
+        val current = if (isStart) startMinutes else endMinutes
+        val picker = MaterialTimePicker.Builder()
+            .setTimeFormat(if (DateFormat.is24HourFormat(this)) TimeFormat.CLOCK_24H else TimeFormat.CLOCK_12H)
+            .setHour(current / 60)
+            .setMinute(current % 60)
+            .setTitleText(if (isStart) "选择开始时间" else "选择结束时间")
+            .setInputMode(MaterialTimePicker.INPUT_MODE_CLOCK)
+            .build()
+        picker.addOnPositiveButtonClickListener {
+            val picked = picker.hour * 60 + picker.minute
+            if (isStart) {
+                if (!isValidTimeRange(picked, endMinutes)) {
+                    AppToast.warn(this, "开始时间需要早于结束时间")
+                    return@addOnPositiveButtonClickListener
+                }
+                startMinutes = picked
+            } else {
+                if (!isValidTimeRange(startMinutes, picked)) {
+                    AppToast.warn(this, "结束时间需要晚于开始时间")
+                    return@addOnPositiveButtonClickListener
+                }
+                endMinutes = picked
+            }
+            updateTimeLabels()
+        }
+        picker.show(supportFragmentManager, if (isStart) "classroom_start_time" else "classroom_end_time")
+    }
+
+    /** 周次 + 星期 → 具体日期：优先用教务日期表，失败时用学期起始日推算。 */
+    private fun resolveQueryDate(): String? =
+        dateForWeekDay(selectedWeek, selectedWeekday, semesterDates)
+            ?: dateForWeekLocal(selectedWeek, selectedWeekday, semester?.startDate ?: 0L)
+
+    private fun updateQueryDateLabel() {
+        if (queryMode != ClassroomQueryMode.BY_TIME) return
+        val date = resolveQueryDate()
+        tvQueryDate.text = if (date != null) {
+            "查询日期：$date（第${selectedWeek}周 ${weekdayLabel(selectedWeekday)}）"
+        } else {
+            "学期日期未初始化，暂时无法按时间段查询，请先刷新课表"
+        }
+    }
+
     // ── chips ────────────────────────────────────────────────
 
     private fun renderWeekdayChips() {
@@ -378,6 +556,7 @@ class ClassroomQueryActivity : BaseActivity() {
                 ) {
                     selectedWeekday = day
                     renderWeekdayChips()
+                    updateQueryDateLabel()
                 }
             )
         }
@@ -394,6 +573,10 @@ class ClassroomQueryActivity : BaseActivity() {
                 ) {
                     selectedBlockIndex = index
                     renderPeriodChips()
+                    if (queryMode == ClassroomQueryMode.BY_TIME) {
+                        // 按时间段模式下切换节次只影响默认时间，不覆盖用户已选时间
+                        updateTimeLabels()
+                    }
                 }
             )
         }
@@ -409,33 +592,61 @@ class ClassroomQueryActivity : BaseActivity() {
             return
         }
         val block = periodBlocks.getOrElse(selectedBlockIndex) { DEFAULT_PERIOD_BLOCKS.first() }
-        val mask = periodMaskOf(block.start, block.end)
-        val (year, term) = yearTerm ?: semester.toJwxtYearTerm()
-        val week = selectedWeek
-        val weekday = selectedWeekday
-        val buildingCode = selectedBuilding?.code.orEmpty()
+        val keyword = etClassroomKeyword.text?.toString()?.trim().orEmpty()
         val buildingLabel = selectedBuilding?.name?.trim().takeUnless { it.isNullOrEmpty() } ?: "全部教学楼"
+
+        var date = ""
+        if (queryMode == ClassroomQueryMode.BY_TIME) {
+            if (!isValidTimeRange(startMinutes, endMinutes)) {
+                AppToast.warn(this, "结束时间需要晚于开始时间")
+                return
+            }
+            val resolved = resolveQueryDate()
+            if (resolved.isNullOrEmpty()) {
+                AppToast.warn(this, "学期日期未初始化，暂时无法按时间段查询，请先刷新课表")
+                return
+            }
+            date = resolved
+        }
+
+        val request = QueryRequest(
+            mode = queryMode,
+            week = selectedWeek,
+            weekday = selectedWeekday,
+            blockLabel = block.label,
+            periodMask = periodMaskOf(block.start, block.end),
+            date = date,
+            startMinutes = startMinutes,
+            endMinutes = endMinutes,
+            buildingCode = selectedBuilding?.code.orEmpty(),
+            buildingLabel = buildingLabel,
+            keyword = keyword
+        )
+        lastRequest = request
         val generation = ++queryGeneration
-        lastSnapshot = QuerySnapshot(week, weekday, block.label, buildingLabel)
         querying = true
         hideKeyboard()
-        showStatus("正在查询第${week}周 ${weekdayLabel(weekday)} ${block.label}的空闲教室…", loading = true)
+        val loadingText = when (request.mode) {
+            ClassroomQueryMode.BY_PERIOD ->
+                "正在查询第${request.week}周 ${weekdayLabel(request.weekday)} ${request.blockLabel}的空闲教室…"
+            ClassroomQueryMode.BY_TIME ->
+                "正在查询 ${request.date} ${timeRangeLabel(request.startMinutes, request.endMinutes)} 的空闲教室…"
+        }
+        showStatus(loadingText, loading = true)
 
         lifecycleScope.launch {
-            val result = JwxtAuthManager.doWithAuth { client ->
-                client.classrooms().searchFree(
-                    year, term, CAMPUS_ID,
-                    week, weekday.toString(), mask, buildingCode,
-                    PageQuery(1, PAGE_SIZE)
-                )
-            }
+            val result = JwxtAuthManager.doWithAuth { client -> fetch(client, request, page = 1) }
             if (isFinishing || isDestroyed || generation != queryGeneration) return@launch
             querying = false
-            result.onSuccess { paged ->
+            result.onSuccess { outcome ->
                 rooms.clear()
-                rooms.addAll(paged.items)
-                applyPaged(paged)
-                renderResults(animate = true)
+                rooms.addAll(outcome.free.items)
+                applyPaged(outcome.free)
+                if (rooms.isEmpty()) {
+                    renderEmpty(outcome)
+                } else {
+                    renderResults(animate = true)
+                }
             }.onFailure { error ->
                 AppToast.error(this@ClassroomQueryActivity, error.message ?: "查询失败")
                 showStatus(
@@ -449,44 +660,61 @@ class ClassroomQueryActivity : BaseActivity() {
         }
     }
 
+    /**
+     * 执行一次查询。查教室时如果空闲结果为空，再查一次教室目录，
+     * 用于区分「教室存在但该时段被占用」和「教室名不存在」。
+     */
+    private fun fetch(client: JwxtClient, request: QueryRequest, page: Int): QueryOutcome {
+        val year = yearTerm!!.first
+        val term = yearTerm!!.second
+        val free = when (request.mode) {
+            ClassroomQueryMode.BY_PERIOD -> client.classrooms().searchFree(
+                year, term, CAMPUS_ID,
+                request.week, request.weekday.toString(), request.periodMask,
+                request.buildingCode, request.keyword, PageQuery(page, PAGE_SIZE)
+            )
+            ClassroomQueryMode.BY_TIME -> client.classrooms().searchFreeByTime(
+                year, term, CAMPUS_ID,
+                request.date, formatMinutes(request.startMinutes), formatMinutes(request.endMinutes),
+                request.buildingCode, request.keyword, PageQuery(page, PAGE_SIZE)
+            )
+        }
+        val directoryMatches = if (page == 1 && free.items.isEmpty() && request.keyword.isNotEmpty()) {
+            runCatching {
+                client.classrooms().search(
+                    year, term, CAMPUS_ID,
+                    request.keyword, request.buildingCode, PageQuery(1, 20)
+                )
+            }.getOrNull()?.totalResult
+        } else {
+            null
+        }
+        return QueryOutcome(free, directoryMatches)
+    }
+
     private fun loadMore() {
         if (loadingMore || querying) return
         if (rooms.isEmpty() || currentPage >= totalPage || rooms.size >= MAX_LOADED_ROOMS) return
-        val snapshot = lastSnapshot ?: return
-        val semester = semester ?: return
-        val (year, term) = yearTerm ?: semester.toJwxtYearTerm()
-        val block = periodBlocks.firstOrNull { it.label == snapshot.blockLabel } ?: return
-        val buildingCode = buildings.firstOrNull {
-            (it.name?.trim().takeUnless { name -> name.isNullOrEmpty() } ?: it.code) == snapshot.buildingLabel
-        }?.code.orEmpty()
+        val request = lastRequest ?: return
         val generation = queryGeneration
         loadingMore = true
         btnLoadMore.isEnabled = false
         btnLoadMore.text = "加载中…"
 
         lifecycleScope.launch {
-            val result = JwxtAuthManager.doWithAuth { client ->
-                client.classrooms().searchFree(
-                    year, term, CAMPUS_ID,
-                    snapshot.week, snapshot.weekday.toString(),
-                    periodMaskOf(block.start, block.end), buildingCode,
-                    PageQuery(currentPage + 1, PAGE_SIZE)
-                )
-            }
+            val result = JwxtAuthManager.doWithAuth { client -> fetch(client, request, page = currentPage + 1) }
             if (isFinishing || isDestroyed || generation != queryGeneration) return@launch
             loadingMore = false
             btnLoadMore.isEnabled = true
-            result.onSuccess { paged ->
-                rooms.addAll(paged.items)
-                applyPaged(paged)
+            result.onSuccess { outcome ->
+                rooms.addAll(outcome.free.items)
+                applyPaged(outcome.free)
                 adapter.submit(rooms)
                 renderFooter()
                 tvResultHeader.text = resultHeaderText(
-                    lastSnapshot?.week ?: selectedWeek,
-                    lastSnapshot?.weekday ?: selectedWeekday,
-                    lastSnapshot?.blockLabel.orEmpty(),
-                    lastSnapshot?.buildingLabel,
-                    totalCount
+                    request.week, request.weekday, request.slotLabel,
+                    request.buildingLabel, totalCount,
+                    request.keyword.takeIf { it.isNotEmpty() }
                 )
             }.onFailure { error ->
                 AppToast.error(this@ClassroomQueryActivity, error.message ?: "加载更多失败")
@@ -502,37 +730,52 @@ class ClassroomQueryActivity : BaseActivity() {
     }
 
     private fun renderResults(animate: Boolean) {
-        val snapshot = lastSnapshot
-        if (rooms.isEmpty()) {
-            adapter.submit(emptyList())
-            tvResultHeader.isVisible = false
-            tvResultHint.isVisible = false
-            btnLoadMore.isVisible = false
-            val label = snapshot?.let { "第${it.week}周 ${weekdayLabel(it.weekday)} ${it.blockLabel}" } ?: "该时段"
-            showStatus(
-                text = "$label 没有空闲教室\n换个节次或教学楼试试",
-                loading = false,
-                iconRes = R.drawable.ic_mtrl_meeting_room,
-                actionText = "重新查询",
-                action = { query() }
-            )
-            return
-        }
+        val request = lastRequest ?: return
         hideStatus()
         adapter.submit(rooms)
         tvResultHeader.isVisible = true
         tvResultHeader.text = resultHeaderText(
-            snapshot?.week ?: selectedWeek,
-            snapshot?.weekday ?: selectedWeekday,
-            snapshot?.blockLabel.orEmpty(),
-            snapshot?.buildingLabel,
-            totalCount
+            request.week, request.weekday, request.slotLabel,
+            request.buildingLabel, totalCount,
+            request.keyword.takeIf { it.isNotEmpty() }
         )
+        tvResultHint.text = when {
+            request.keyword.isNotEmpty() ->
+                "只列出与教室名匹配、且在该时段空闲的教室；结果来自教务空闲场地查询"
+            request.mode == ClassroomQueryMode.BY_TIME ->
+                "结果为所选周次 / 星期 / 时间段下真正空闲的教室，来自教务空闲场地查询"
+            else ->
+                "结果为所选周次 / 星期 / 节次下真正空闲的教室，来自教务空闲场地查询"
+        }
         tvResultHint.isVisible = true
         renderFooter()
         if (animate && Motion.enabled()) {
             recycler.post { Motion.staggerRecycler(recycler) }
         }
+    }
+
+    private fun renderEmpty(outcome: QueryOutcome) {
+        val request = lastRequest ?: return
+        adapter.submit(emptyList())
+        tvResultHeader.isVisible = false
+        tvResultHint.isVisible = false
+        btnLoadMore.isVisible = false
+        val text = if (request.keyword.isNotEmpty()) {
+            classroomEmptyMessage(
+                keyword = request.keyword,
+                slotLabel = request.fullSlotLabel,
+                matchedRooms = outcome.directoryMatches ?: 0
+            )
+        } else {
+            noFreeRoomMessage(request.fullSlotLabel)
+        }
+        showStatus(
+            text = text,
+            loading = false,
+            iconRes = R.drawable.ic_mtrl_meeting_room,
+            actionText = "重新查询",
+            action = { query() }
+        )
     }
 
     private fun renderFooter() {
@@ -553,10 +796,6 @@ class ClassroomQueryActivity : BaseActivity() {
     }
 
     // ── 状态 ─────────────────────────────────────────────────
-
-    private fun setupLoadMoreButton() {
-        btnLoadMore.setOnClickListener { loadMore() }
-    }
 
     private fun showBindPrompt() {
         showStatus(
@@ -603,12 +842,13 @@ class ClassroomQueryActivity : BaseActivity() {
         return now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
     }
 
-    private fun String?.toMinutesOrNull(): Int? {
-        val text = this?.trim().orEmpty()
-        if (text.length < 5 || !text.contains(":")) return null
-        val hour = text.substringBefore(":").toIntOrNull() ?: return null
-        val minute = text.substringAfter(":").take(2).toIntOrNull() ?: return null
-        return hour * 60 + minute
+    /** "HH:mm" → 分钟；解析失败返回 null（教务时间表里个别节次可能为空）。 */
+    private fun parseHM(text: String?): Int? {
+        val value = text?.trim().orEmpty()
+        if (value.length < 4 || !value.contains(":")) return null
+        val hour = value.substringBefore(":").toIntOrNull() ?: return null
+        val minute = value.substringAfter(":").take(2).toIntOrNull() ?: return null
+        return if (hour in 0..23 && minute in 0..59) hour * 60 + minute else null
     }
 
     private companion object {

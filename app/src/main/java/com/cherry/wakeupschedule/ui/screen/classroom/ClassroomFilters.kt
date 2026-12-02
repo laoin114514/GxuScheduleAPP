@@ -6,8 +6,19 @@ import java.util.Calendar
  * 空闲教室页的纯逻辑（不依赖 Android，可直接 JVM 单测）。
  *
  * 接口参数语义来自 2026-12-02 真实账号抓包（见 `gxuJwxtJavaClient/docs/api.md` §7.1）：
- * 教务页面用 `zcd`（周次位掩码）、`xqj`（星期）、`jcd`（节次位掩码）表示「哪一周、星期几、哪几节」。
+ * - 按节次模式：`zcd`（周次位掩码）、`xqj`（星期）、`jcd`（节次位掩码）；
+ * - 按时间段模式：`qssj/jssj`（日期）+ `qssd/jssd`（起止时间）；
+ * - `cdmc` 可按教室名过滤，用来查「某间教室这段时间是否空闲」。
  */
+
+/** 查询方式：按节次（教务 jyfs=0）/ 按时间段（教务 jyfs=1）。 */
+enum class ClassroomQueryMode {
+    /** 周次 + 星期 + 节次（两节一档） */
+    BY_PERIOD,
+
+    /** 周次 + 星期（换算出日期）+ 起止时间（任意时间段） */
+    BY_TIME
+}
 
 /** 一个「大节」档位：UI 的节次 chips 与 `jcd` 位掩码一一对应。 */
 data class PeriodBlock(val label: String, val start: Int, val end: Int)
@@ -29,10 +40,27 @@ val DEFAULT_PERIOD_BLOCKS = listOf(
 )
 
 /**
+ * 时间表没配置（9-10 节等）时的兜底时间，避免「按时间段」默认值空着。
+ * 与 `TimeTableManager.defaultTimeSlots` 的广西大学作息保持一致。
+ */
+private val FALLBACK_BLOCK_TIMES = listOf(
+    8 * 60 to 9 * 60 + 40,
+    10 * 60 to 11 * 60 + 40,
+    14 * 60 + 30 to 16 * 60 + 5,
+    16 * 60 + 25 to 18 * 60,
+    18 * 60 + 30 to 20 * 60 + 5,
+    19 * 60 + 40 to 21 * 60 + 15,
+    21 * 60 + 20 to 22 * 60 + 5
+)
+
+/**
  * 周次位掩码：第 n 周 = `2^(n-1)`（第 1 周 = 1、第 13 周 = 4096）。
  * 越界返回 0（教务会当成「未选周次」而不是报错）。
  */
 fun weekMaskOf(week: Int): Long = if (week in 1..63) 1L shl (week - 1) else 0L
+
+/** 整个学期所有周的位掩码（`2^weeks - 1`），用于一次拉全学期日期换算。 */
+fun allWeeksMaskOf(weeks: Int): Long = if (weeks in 1..63) (1L shl weeks) - 1 else 0L
 
 /**
  * 节次位掩码：闭区间 [start, end] 的每一位都置 1。
@@ -69,25 +97,85 @@ fun weekdayLabel(day: Int): String = when (day) {
 fun weekdayShortLabel(day: Int): String = weekdayLabel(day).removePrefix("周")
 
 /**
- * 默认选中的节次档位：取第一个「还没结束」的档位（包含正在上的那节），
- * 全部结束则取最后一档；[blockRanges] 为每个档位的分钟数区间（如 480..585）。
+ * 默认选中的节次档位：取第一个「还没结束」的档位（含正在上的那节），
+ * 全部结束则取最后一档；[blockRanges] 为每个档位的分钟数区间（如 480..580）。
  */
 fun defaultPeriodBlockIndex(nowMinutes: Int, blockRanges: List<IntRange>): Int {
     if (blockRanges.isEmpty()) return 0
     blockRanges.forEachIndexed { index, range ->
-        if (nowMinutes <= range.last) return index
+        if (range.last >= 0 && nowMinutes <= range.last) return index
     }
     return blockRanges.lastIndex
 }
 
-/**
- * 教务周次区间文案（`rqfw` 形如 `09/06-09/13`）→「09/06–09/13」；空则返回空串。
- */
-fun formatWeekDateRange(raw: String?): String {
-    val text = raw?.trim().orEmpty()
-    if (text.isEmpty()) return ""
-    return text.replace("-", "–")
+/** 档位对应的默认起止时间（分钟）；没有教务时间/本地时间表时用 [FALLBACK_BLOCK_TIMES] 兜底。 */
+fun blockTimeRange(index: Int, blockRanges: List<IntRange>): Pair<Int, Int> {
+    val range = blockRanges.getOrNull(index)
+    if (range != null && range.last >= 0) return range.first to range.last
+    return FALLBACK_BLOCK_TIMES.getOrElse(index) { FALLBACK_BLOCK_TIMES.last() }
 }
+
+// ── 时间格式化 ────────────────────────────────────────────────
+
+/** 分钟数 → "HH:mm"（如 870 → "14:30"）。 */
+fun formatMinutes(minutes: Int): String {
+    val clamped = minutes.coerceIn(0, 24 * 60 - 1)
+    return "%02d:%02d".format(clamped / 60, clamped % 60)
+}
+
+/** "HH:mm" / "HH:mm:ss" → 分钟数；格式不对返回 null。 */
+fun parseMinutes(text: String?): Int? {
+    val value = text?.trim().orEmpty()
+    if (value.length < 4 || !value.contains(":")) return null
+    val hour = value.substringBefore(":").toIntOrNull() ?: return null
+    val minute = value.substringAfter(":").take(2).toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return hour * 60 + minute
+}
+
+/** 时间段文案："14:00–15:30"。 */
+fun timeRangeLabel(startMinutes: Int, endMinutes: Int): String =
+    "${formatMinutes(startMinutes)}–${formatMinutes(endMinutes)}"
+
+/** 起止时间是否合法（结束必须晚于开始）。 */
+fun isValidTimeRange(startMinutes: Int, endMinutes: Int): Boolean =
+    startMinutes in 0 until 24 * 60 && endMinutes in 0 until 24 * 60 && endMinutes > startMinutes
+
+// ── 周次/星期 → 实际日期 ──────────────────────────────────────
+
+/**
+ * 教务 `cdjy_cxDateInforma.html` 返回的全学期日期列表下标换算：
+ * 列表按「第 1 周周一…周日、第 2 周周一…周日」排列，第 week 周星期 weekday
+ * 对应下标 `(week-1)*7 + (weekday-1)`。越界返回 null。
+ */
+fun dateForWeekDay(week: Int, weekday: Int, semesterDates: List<String>): String? {
+    if (week < 1 || weekday !in 1..7) return null
+    val index = (week - 1) * 7 + (weekday - 1)
+    return semesterDates.getOrNull(index)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/** 本地兜底：学期起始日 + (week-1)*7 + (weekday-1) 天，格式 "yyyy-MM-dd"。 */
+fun dateForWeekLocal(week: Int, weekday: Int, semesterStartMillis: Long): String? {
+    if (semesterStartMillis <= 0L || week < 1 || weekday !in 1..7) return null
+    val calendar = Calendar.getInstance().apply {
+        timeInMillis = semesterStartMillis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    calendar.add(Calendar.DAY_OF_YEAR, (week - 1) * 7 + (weekday - 1))
+    return formatDate(calendar)
+}
+
+/** 日历 → "yyyy-MM-dd"。 */
+fun formatDate(calendar: Calendar): String {
+    val month = calendar.get(Calendar.MONTH) + 1
+    val day = calendar.get(Calendar.DAY_OF_MONTH)
+    return "%04d-%02d-%02d".format(calendar.get(Calendar.YEAR), month, day)
+}
+
+// ── 结果文案 ─────────────────────────────────────────────────
 
 /** 周次选择项文案：「第13周  11/30–12/06」。 */
 fun weekOptionLabel(week: Int, dateRange: String?): String {
@@ -95,18 +183,50 @@ fun weekOptionLabel(week: Int, dateRange: String?): String {
     return if (range.isEmpty()) "第${week}周" else "第${week}周  $range"
 }
 
-/** 结果头部文案：第13周 周三 第3-4节 · 西一教 · 共 22 间。 */
+/** 教务周次区间文案（`rqfw` 形如 `09/06-09/13`）→「09/06–09/13」；空则返回空串。 */
+fun formatWeekDateRange(raw: String?): String {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return ""
+    return text.replace("-", "–")
+}
+
+/**
+ * 结果头部文案。
+ * - 普通：`第13周 周三 第3-4节 · 西一教 · 共 22 间空闲教室`
+ * - 查教室：`「东10A」· 第13周 周三 14:00–15:30 · 空闲 1 间`
+ */
 fun resultHeaderText(
     week: Int,
     weekday: Int,
-    blockLabel: String,
+    slotLabel: String,
     buildingLabel: String?,
-    total: Int
+    totalCount: Int,
+    keyword: String? = null
 ): String {
     val building = buildingLabel?.takeIf { it.isNotBlank() && it != "全部教学楼" }
     return buildString {
-        append("第${week}周 ${weekdayLabel(weekday)} $blockLabel")
+        val kw = keyword?.trim().orEmpty()
+        if (kw.isNotEmpty()) append("「$kw」· ")
+        append("第${week}周 ${weekdayLabel(weekday)} $slotLabel")
         if (building != null) append(" · $building")
-        append(" · 共 $total 间空闲教室")
+        if (kw.isEmpty()) append(" · 共 $totalCount 间空闲教室") else append(" · 空闲 $totalCount 间")
     }
 }
+
+/**
+ * 查教室但空闲结果为空时的提示：
+ * - 教室名命中过（[matchedRooms] > 0）→ 说明教室存在、只是该时段被占用；
+ * - 没命中 → 提醒检查教室名。
+ */
+fun classroomEmptyMessage(keyword: String, slotLabel: String, matchedRooms: Int): String {
+    val kw = keyword.trim()
+    return if (matchedRooms > 0) {
+        "「$kw」匹配的 $matchedRooms 间教室在 $slotLabel 都被占用\n可以换个节次/时间段，或点教学楼列表确认完整教室名"
+    } else {
+        "未找到名称包含「$kw」的教室\n请检查教室名（可以先选教学楼，从结果列表里确认完整名称）"
+    }
+}
+
+/** 普通空闲查询空结果的提示。 */
+fun noFreeRoomMessage(slotLabel: String): String =
+    "$slotLabel 没有空闲教室\n换个节次/时间段或教学楼试试"

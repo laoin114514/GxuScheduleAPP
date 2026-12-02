@@ -54,11 +54,14 @@ public class ClassroomModule {
      * @param weekdays     星期，逗号分隔，如 "3" 或 "1,3"
      * @param periodMask   节次位掩码，见上
      * @param buildingCode 楼号 lh，空串表示全部
+     * @param classroomName 教室名关键字 cdmc（支持模糊匹配），空串表示不限；
+     *                      用于「查某间教室这段时间是否空闲」：空闲时返回该教室，被占用时返回空
      * @param page         jqGrid 分页（单页最多 100 条）
      */
     public PagedResult<Classroom> searchFree(String year, Term term, String campusId,
                                               int week, String weekdays, int periodMask,
-                                              String buildingCode, PageQuery page) throws IOException {
+                                              String buildingCode, String classroomName,
+                                              PageQuery page) throws IOException {
         session.ensureLogin();
         long zcd = (week >= 1 && week <= 63) ? (1L << (week - 1)) : 0L;
         Map<String, String> data = page.toMap(new LinkedHashMap<>() {{
@@ -69,7 +72,7 @@ public class ClassroomModule {
             put("zcd", Long.toString(zcd));
             put("xqj", weekdays != null ? weekdays : "");
             put("jcd", Integer.toString(Math.max(0, periodMask)));
-            put("cdmc", "");
+            put("cdmc", classroomName != null ? classroomName : "");
             put("lh", buildingCode != null ? buildingCode : "");
             put("cdlb_id", "");
             put("cdejlb_id", "");
@@ -85,7 +88,66 @@ public class ClassroomModule {
         return query(data);
     }
 
-    /** 不限时段的教室目录查询（jyfs=1）：返回整个学期的全部教室，不是「空闲」语义。 */
+    /**
+     * 查询「指定日期 + 起止时间」真正空闲的教室（教务「按时间段借用」的查询模式，{@code jyfs=1}）。
+     *
+     * <p>2026-12-02 真实账号实测：</p>
+     * <ul>
+     *   <li>{@code qssj}=开始日期、{@code jssj}=结束日期，格式 {@code yyyy-MM-dd}；</li>
+     *   <li>{@code qssd}=开始时间、{@code jssd}=结束时间，格式 {@code HH:mm}（服务端也接受 {@code HH:mm:ss}）；</li>
+     *   <li>结果与「周次/星期/节次」模式等价：如 2026-12-02 14:00-15:30 查到 1445 间，
+     *       与第13周周三 5-6 节的 1445 间一致；09:50-11:45 与 3-4 节的 1394 间一致；</li>
+     *   <li>``cdmc`` 可以按教室名过滤，用于「查某间教室这段时间是否空闲」：空闲时返回该教室，
+     *       被占用时返回空列表。</li>
+     * </ul>
+     *
+     * <p>注意：{@code qssj/jssj} 只能传日期，传「日期 时间」拼接串会返回教务「错误提示」HTML 页。</p>
+     *
+     * @param date       查询日期，格式 {@code yyyy-MM-dd}（由周次 + 星期换算，见 App 的 ClassroomFilters）
+     * @param startTime  开始时间 {@code HH:mm}（或 {@code HH:mm:ss}）
+     * @param endTime    结束时间 {@code HH:mm}（或 {@code HH:mm:ss}）
+     * @param buildingCode 楼号 lh，空串表示全部教学楼
+     * @param classroomName 教室名关键字 cdmc（支持模糊匹配），空串表示不限
+     */
+    public PagedResult<Classroom> searchFreeByTime(String year, Term term, String campusId,
+                                                    String date, String startTime, String endTime,
+                                                    String buildingCode, String classroomName,
+                                                    PageQuery page) throws IOException {
+        session.ensureLogin();
+        Map<String, String> data = page.toMap(new LinkedHashMap<>() {{
+            put("xnm", year);
+            put("xqm", term.code());
+            put("xqh_id", campusId);
+            put("jyfs", "1");
+            put("qssj", date != null ? date : "");
+            put("jssj", date != null ? date : "");
+            put("qssd", normalizeTime(startTime));
+            put("jssd", normalizeTime(endTime));
+            put("cdmc", classroomName != null ? classroomName : "");
+            put("lh", buildingCode != null ? buildingCode : "");
+            put("cdlb_id", "");
+            put("cdejlb_id", "");
+            put("qszws", "");
+            put("jszws", "");
+            put("sjfw", "");
+            put("cdjylx", "");
+        }});
+        return query(data);
+    }
+
+    /** 时间补成服务端习惯的 {@code HH:mm:ss}；空串原样返回。 */
+    private static String normalizeTime(String time) {
+        if (time == null) return "";
+        String text = time.trim();
+        if (text.isEmpty()) return "";
+        if (text.length() == 5) return text + ":00";
+        return text;
+    }
+
+    /**
+     * 教室目录查询（{@code jyfs=1} 但不带时间参数）：返回匹配的教室、用于判断教室名是否存在，
+     * 不代表空闲（空闲查询请用 {@link #searchFree} / {@link #searchFreeByTime}）。
+     */
     public PagedResult<Classroom> search(String year, Term term, String campusId,
                                           String classroomName, String buildingCode) throws IOException {
         return search(year, term, campusId, classroomName, buildingCode, new PageQuery());
