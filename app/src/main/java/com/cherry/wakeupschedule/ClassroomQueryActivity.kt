@@ -3,11 +3,14 @@ package com.cherry.wakeupschedule
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.text.format.DateFormat
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.WindowCompat
@@ -29,6 +32,7 @@ import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.screen.classroom.ClassroomAdapter
 import com.cherry.wakeupschedule.ui.screen.classroom.ClassroomQueryMode
+import com.cherry.wakeupschedule.ui.screen.classroom.allLoadedText
 import com.cherry.wakeupschedule.ui.screen.classroom.DEFAULT_PERIOD_BLOCKS
 import com.cherry.wakeupschedule.ui.screen.classroom.PeriodBlock
 import com.cherry.wakeupschedule.ui.screen.classroom.allWeeksMaskOf
@@ -43,6 +47,7 @@ import com.cherry.wakeupschedule.ui.screen.classroom.isoWeekday
 import com.cherry.wakeupschedule.ui.screen.classroom.noFreeRoomMessage
 import com.cherry.wakeupschedule.ui.screen.classroom.periodMaskOf
 import com.cherry.wakeupschedule.ui.screen.classroom.resultHeaderText
+import com.cherry.wakeupschedule.ui.screen.classroom.timePresets
 import com.cherry.wakeupschedule.ui.screen.classroom.timeRangeLabel
 import com.cherry.wakeupschedule.ui.screen.classroom.weekOptionLabel
 import com.cherry.wakeupschedule.ui.screen.classroom.weekdayLabel
@@ -101,6 +106,11 @@ class ClassroomQueryActivity : BaseActivity() {
     private lateinit var btnLoadMore: TextView
     private lateinit var tvResultHeader: TextView
     private lateinit var tvResultHint: TextView
+    private lateinit var tvStaleHint: TextView
+    private lateinit var tvResultFooter: TextView
+    private lateinit var ivWeekPrev: ImageView
+    private lateinit var ivWeekNext: ImageView
+    private lateinit var llTimePresets: LinearLayout
 
     private var semester: SemesterEntity? = null
     private var yearTerm: Pair<String, Term>? = null
@@ -198,6 +208,11 @@ class ClassroomQueryActivity : BaseActivity() {
         btnLoadMore = findViewById(R.id.btn_load_more)
         tvResultHeader = findViewById(R.id.tv_result_header)
         tvResultHint = findViewById(R.id.tv_result_hint)
+        tvStaleHint = findViewById(R.id.tv_stale_hint)
+        tvResultFooter = findViewById(R.id.tv_result_footer)
+        ivWeekPrev = findViewById(R.id.iv_week_prev)
+        ivWeekNext = findViewById(R.id.iv_week_next)
+        llTimePresets = findViewById(R.id.ll_time_presets)
         recycler = findViewById(R.id.rv_classrooms)
 
         adapter = ClassroomAdapter()
@@ -232,6 +247,13 @@ class ClassroomQueryActivity : BaseActivity() {
         btnLoadMore.setOnClickListener { loadMore() }
         findViewById<View>(R.id.ll_week_field).setOnClickListener { showWeekPicker() }
         findViewById<View>(R.id.ll_building_field).setOnClickListener { showBuildingPicker() }
+        ivWeekPrev.setOnClickListener { moveWeek(-1) }
+        ivWeekNext.setOnClickListener { moveWeek(1) }
+        etClassroomKeyword.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = markConditionsChanged()
+        })
         findViewById<View>(R.id.ll_start_time_field).setOnClickListener { showTimePicker(isStart = true) }
         findViewById<View>(R.id.ll_end_time_field).setOnClickListener { showTimePicker(isStart = false) }
         etClassroomKeyword.setOnEditorActionListener { _, actionId, _ ->
@@ -422,6 +444,7 @@ class ClassroomQueryActivity : BaseActivity() {
             applyDefaultTimesFromBlock()
         }
         updateQueryDateLabel()
+        markConditionsChanged()
     }
 
     private fun applyModeVisibility() {
@@ -439,6 +462,24 @@ class ClassroomQueryActivity : BaseActivity() {
     private fun updateTimeLabels() {
         tvStartTime.text = formatMinutes(startMinutes)
         tvEndTime.text = formatMinutes(endMinutes)
+        renderTimePresetChips()
+    }
+
+    /** 时间段快捷预设 chips：上午 / 下午 / 晚上 / 全天，选中态跟随当前起止时间 */
+    private fun renderTimePresetChips() {
+        if (!::llTimePresets.isInitialized) return
+        llTimePresets.removeAllViews()
+        timePresets(blockRanges).forEach { preset ->
+            val selected = preset.startMinutes == startMinutes && preset.endMinutes == endMinutes
+            llTimePresets.addView(
+                createAppChip(preset.label, selected) {
+                    startMinutes = preset.startMinutes
+                    endMinutes = preset.endMinutes
+                    updateTimeLabels()
+                    markConditionsChanged()
+                }
+            )
+        }
     }
 
     // ── 选择器弹窗 ────────────────────────────────────────────
@@ -473,7 +514,20 @@ class ClassroomQueryActivity : BaseActivity() {
             selectedWeek = choices.getOrElse(index) { choices.first() }.first
             tvWeekValue.text = "第${selectedWeek}周"
             updateQueryDateLabel()
+            markConditionsChanged()
         }
+    }
+
+    /** 周次字段左右箭头：快速切换上一周 / 下一周 */
+    private fun moveWeek(delta: Int) {
+        val choices = weekChoices()
+        val index = choices.indexOfFirst { it.first == selectedWeek }
+        if (index < 0) return
+        val target = choices.getOrNull(index + delta) ?: return
+        selectedWeek = target.first
+        tvWeekValue.text = "第${selectedWeek}周"
+        updateQueryDateLabel()
+        markConditionsChanged()
     }
 
     private fun showBuildingPicker() {
@@ -497,6 +551,7 @@ class ClassroomQueryActivity : BaseActivity() {
             selectedBuilding = if (index <= 0) null else buildings.getOrNull(index - 1)
             tvBuildingValue.text = selectedBuilding?.name?.trim().takeUnless { it.isNullOrEmpty() }
                 ?: "全部教学楼"
+            markConditionsChanged()
         }
     }
 
@@ -525,6 +580,7 @@ class ClassroomQueryActivity : BaseActivity() {
                 endMinutes = picked
             }
             updateTimeLabels()
+            markConditionsChanged()
         }
         picker.show(supportFragmentManager, if (isStart) "classroom_start_time" else "classroom_end_time")
     }
@@ -557,6 +613,7 @@ class ClassroomQueryActivity : BaseActivity() {
                     selectedWeekday = day
                     renderWeekdayChips()
                     updateQueryDateLabel()
+                    markConditionsChanged()
                 }
             )
         }
@@ -577,6 +634,7 @@ class ClassroomQueryActivity : BaseActivity() {
                         // 按时间段模式下切换节次只影响默认时间，不覆盖用户已选时间
                         updateTimeLabels()
                     }
+                    markConditionsChanged()
                 }
             )
         }
@@ -623,6 +681,7 @@ class ClassroomQueryActivity : BaseActivity() {
             keyword = keyword
         )
         lastRequest = request
+        updateStaleHint(show = false)
         val generation = ++queryGeneration
         querying = true
         hideKeyboard()
@@ -760,6 +819,7 @@ class ClassroomQueryActivity : BaseActivity() {
         tvResultHeader.isVisible = false
         tvResultHint.isVisible = false
         btnLoadMore.isVisible = false
+        tvResultFooter.isVisible = false
         val text = if (request.keyword.isNotEmpty()) {
             classroomEmptyMessage(
                 keyword = request.keyword,
@@ -778,6 +838,36 @@ class ClassroomQueryActivity : BaseActivity() {
         )
     }
 
+    /**
+     * 条件变更提示：已有结果、但当前筛选条件与上次查询不一致时，
+     * 结果列表淡出并在上方提示「点查询刷新」，避免把旧结果误当新条件的结果。
+     */
+    private fun markConditionsChanged() {
+        val request = lastRequest ?: return
+        if (rooms.isEmpty()) {
+            updateStaleHint(show = false)
+            return
+        }
+        val block = periodBlocks.getOrElse(selectedBlockIndex) { DEFAULT_PERIOD_BLOCKS.first() }
+        val keyword = etClassroomKeyword.text?.toString()?.trim().orEmpty()
+        val changed = request.mode != queryMode ||
+                request.week != selectedWeek ||
+                request.weekday != selectedWeekday ||
+                request.buildingCode != selectedBuilding?.code.orEmpty() ||
+                request.keyword != keyword ||
+                if (request.mode == ClassroomQueryMode.BY_PERIOD) {
+                    request.blockLabel != block.label
+                } else {
+                    request.startMinutes != startMinutes || request.endMinutes != endMinutes
+                }
+        updateStaleHint(show = changed)
+    }
+
+    private fun updateStaleHint(show: Boolean) {
+        tvStaleHint.isVisible = show
+        recycler.alpha = if (show) 0.55f else 1f
+    }
+
     private fun renderFooter() {
         val canLoadMore = currentPage < totalPage && rooms.size < MAX_LOADED_ROOMS
         when {
@@ -793,6 +883,9 @@ class ClassroomQueryActivity : BaseActivity() {
             }
             else -> btnLoadMore.isVisible = false
         }
+        val allLoaded = rooms.isNotEmpty() && currentPage >= totalPage
+        tvResultFooter.isVisible = allLoaded
+        if (allLoaded) tvResultFooter.text = allLoadedText(rooms.size)
     }
 
     // ── 状态 ─────────────────────────────────────────────────

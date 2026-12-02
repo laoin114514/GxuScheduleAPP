@@ -16,6 +16,8 @@ import com.cherry.wakeupschedule.ui.screen.classroom.isoWeekday
 import com.cherry.wakeupschedule.ui.screen.classroom.noFreeRoomMessage
 import com.cherry.wakeupschedule.ui.screen.classroom.periodMaskOf
 import com.cherry.wakeupschedule.ui.screen.classroom.resultHeaderText
+import com.cherry.wakeupschedule.ui.screen.classroom.allLoadedText
+import com.cherry.wakeupschedule.ui.screen.classroom.timePresets
 import com.cherry.wakeupschedule.ui.screen.classroom.timeRangeLabel
 import com.cherry.wakeupschedule.ui.screen.classroom.weekMaskOf
 import com.cherry.wakeupschedule.ui.screen.classroom.weekOptionLabel
@@ -197,5 +199,34 @@ class ClassroomFiltersTest {
         DEFAULT_PERIOD_BLOCKS.zipWithNext().forEach { (a, b) ->
             assertEquals(b.start, a.end + 1)
         }
+    }
+
+    @Test
+    fun `时间段快捷预设按节次时间表生成`() {
+        // 每档两节：1-2=08:00-09:40、3-4=10:00-11:40、5-6=14:30-16:05、7-8=16:25-18:00、9-10=18:30-20:05、11-12=19:40-21:15、13=21:20-22:05
+        val ranges = listOf(
+            480..580, 600..700, 870..965, 985..1080,
+            1090..1205, 1180..1275, 1280..1325
+        )
+        val presets = timePresets(ranges)
+        assertEquals(listOf("上午", "下午", "晚上", "全天"), presets.map { it.label })
+        assertEquals(480 to 700, presets[0].startMinutes to presets[0].endMinutes)   // 1 节 ~ 4 节
+        assertEquals(870 to 1080, presets[1].startMinutes to presets[1].endMinutes) // 5 节 ~ 8 节
+        assertEquals(1090 to 1325, presets[2].startMinutes to presets[2].endMinutes) // 9 节 ~ 13 节
+        assertEquals(480 to 1325, presets[3].startMinutes to presets[3].endMinutes) // 全天
+    }
+
+    @Test
+    fun `时间段预设缺时间表时用默认作息兜底`() {
+        val presets = timePresets(emptyList())
+        assertEquals(4, presets.size)
+        assertEquals("上午", presets.first().label)
+        assertTrue(presets.first().startMinutes < presets.first().endMinutes)
+        assertTrue(presets.last().label == "全天")
+    }
+
+    @Test
+    fun `全部加载完成页脚文案`() {
+        assertEquals("已显示全部 9 间", allLoadedText(9))
     }
 }

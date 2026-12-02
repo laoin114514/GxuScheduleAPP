@@ -141,6 +141,35 @@ fun timeRangeLabel(startMinutes: Int, endMinutes: Int): String =
 fun isValidTimeRange(startMinutes: Int, endMinutes: Int): Boolean =
     startMinutes in 0 until 24 * 60 && endMinutes in 0 until 24 * 60 && endMinutes > startMinutes
 
+/** 时间段快捷预设（按时间段模式用，减少手动拨时间）。 */
+data class TimePreset(val label: String, val startMinutes: Int, val endMinutes: Int)
+
+/**
+ * 常用时间段预设：上午 / 下午 / 晚上 / 全天。
+ *
+ * 起止时间来自节次时间表（教务 jcList 或本地时间表，缺失时用默认作息兜底）：
+ * 上午 = 1-2 节开始 ~ 3-4 节结束；下午 = 5-6 节开始 ~ 7-8 节结束；
+ * 晚上 = 9-10 节开始 ~ 13 节结束；全天 = 1 节开始 ~ 13 节结束。
+ */
+fun timePresets(blockRanges: List<IntRange>): List<TimePreset> {
+    fun rangeOf(startIndex: Int, endIndex: Int): IntRange? {
+        val start = blockRanges.getOrNull(startIndex)?.takeIf { it.last >= 0 }?.first
+            ?: FALLBACK_BLOCK_TIMES.getOrNull(startIndex)?.first
+        val end = blockRanges.getOrNull(endIndex)?.takeIf { it.last >= 0 }?.last
+            ?: FALLBACK_BLOCK_TIMES.getOrNull(endIndex)?.second
+        return if (start != null && end != null && end > start) start..end else null
+    }
+    return listOfNotNull(
+        rangeOf(0, 1)?.let { TimePreset("上午", it.first, it.last) },
+        rangeOf(2, 3)?.let { TimePreset("下午", it.first, it.last) },
+        rangeOf(4, 6)?.let { TimePreset("晚上", it.first, it.last) },
+        rangeOf(0, 6)?.let { TimePreset("全天", it.first, it.last) }
+    )
+}
+
+/** 全部加载完成时的页脚文案。 */
+fun allLoadedText(total: Int): String = "已显示全部 $total 间"
+
 // ── 周次/星期 → 实际日期 ──────────────────────────────────────
 
 /**

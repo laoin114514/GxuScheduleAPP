@@ -108,9 +108,33 @@
                             </LinearLayout>
 
                             <ImageView
+                                android:id="@+id/iv_week_prev"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:contentDescription="上一周"
+                                android:focusable="true"
+                                android:padding="6dp"
+                                android:src="@drawable/ic_arrow_left"
+                                app:tint="?attr/colorOnSurfaceVariant" />
+
+                            <ImageView
+                                android:id="@+id/iv_week_next"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:contentDescription="下一周"
+                                android:focusable="true"
+                                android:padding="6dp"
+                                android:src="@drawable/ic_arrow_right"
+                                app:tint="?attr/colorOnSurfaceVariant" />
+
+                            <ImageView
                                 android:layout_width="18dp"
                                 android:layout_height="18dp"
-                                android:layout_marginStart="4dp"
+                                android:layout_marginStart="2dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_mtrl_expand_more"
                                 app:tint="?attr/colorOnSurfaceVariant" />
@@ -329,6 +353,14 @@
                             </LinearLayout>
                         </LinearLayout>
 
+                        <!-- 时间段快捷预设：上午 / 下午 / 晚上 / 全天 -->
+                        <LinearLayout
+                            android:id="@+id/ll_time_presets"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal" />
+
                         <!-- 周次+星期换算出的实际查询日期（教务按时间段查询需要具体日期） -->
                         <TextView
                             android:id="@+id/tv_query_date"
@@ -411,6 +443,17 @@
                 android:textSize="@dimen/text_caption"
                 android:visibility="gone" />
 
+            <!-- 查询条件已改但还没点查询时的提示（结果列表同时淡出） -->
+            <TextView
+                android:id="@+id/tv_stale_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:text="查询条件已变更，点「查询空闲教室」刷新结果"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="@dimen/text_caption"
+                android:visibility="gone" />
+
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
@@ -437,6 +480,18 @@
                         android:textColor="?attr/colorPrimary"
                         android:textSize="@dimen/text_body_small"
                         android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <!-- 结果已全部加载时的页脚（比「加载更多」静默消失更清楚） -->
+                    <TextView
+                        android:id="@+id/tv_result_footer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="@dimen/text_caption"
                         android:visibility="gone" />
                 </LinearLayout>
 
