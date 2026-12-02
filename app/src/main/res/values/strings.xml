@@ -46,6 +46,10 @@
     <string name="tools_export">课表导出</string>
     <string name="tools_export_sub">生成课表图片，轻松分享</string>
 
+    <!-- ===== 空闲教室（查询条件选择器弹窗） ===== -->
+    <string name="classroom_search_hint_building">搜索教学楼名称</string>
+    <string name="classroom_search_no_match">没有匹配项</string>
+
     <!-- ===== 课表导出（工具页入口 → 预览 → 保存到相册 / 分享） ===== -->
     <string name="export_preview_title">课表预览</string>
     <string name="export_preview_caption">第%1$d周 · 上下滑动查看完整课表</string>

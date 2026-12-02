@@ -4,79 +4,107 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.cherry.wakeupschedule.R
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
 import com.gxu.jwxt.model.Classroom
 
+/** 空闲教室列表的一行：教学楼分组头 / 教室卡片。 */
+sealed class ClassroomRow {
+    data class BuildingHeader(val name: String, val count: Int) : ClassroomRow()
+    data class Room(val classroom: Classroom) : ClassroomRow()
+}
+
 /**
- * 空闲教室列表适配器。
+ * 空闲教室列表适配器（按教学楼分组）。
  *
- * 页面是「查询一次替换一页 / 加载更多追加」的简单分页模型，没有局部刷新场景，
- * 因此直接 [submit] + `notifyDataSetChanged`（任务约定不用 DiffUtil）。
- *
- * 视觉：可借用的教室点亮主色徽标 + 主色描边；不可借用保持中性描边/文字，
- * 让「能借」的条目在长列表里一眼可辨。字段全部为空时给兜底文案，避免出现空行。
+ * - 数据按「教学楼名 → 教室名」排序后分组：同一栋楼的教室排在一起，分组头显示该楼在
+ *   本页结果中的间数（分页追加后重新分组，所以是「已加载」口径）；
+ * - 条目不再展示「可借用 / 不可借用」：本页查的是指定周次/星期/节次下的空闲教室，
+ *   结果是空闲集合本身；旧版对全校教室目录逐条显示「不可借用」是语义错误；
+ * - 简单分页模型（查询替换 / 加载更多追加），没有局部刷新，直接 notifyDataSetChanged。
  */
-class ClassroomAdapter : RecyclerView.Adapter<ClassroomAdapter.ClassroomViewHolder>() {
+class ClassroomAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    private val items = mutableListOf<Classroom>()
+    private val rows = mutableListOf<ClassroomRow>()
 
-    fun submit(list: List<Classroom>) {
-        items.clear()
-        items.addAll(list)
+    fun submit(rooms: List<Classroom>) {
+        rows.clear()
+        val sorted = rooms.sortedWith(
+            compareBy(
+                { it.buildingName?.trim().orEmpty() },
+                { it.name?.trim().orEmpty() }
+            )
+        )
+        sorted.groupBy { it.buildingName?.trim().orEmpty().ifEmpty { "未标注教学楼" } }
+            .forEach { (building, list) ->
+                rows += ClassroomRow.BuildingHeader(building, list.size)
+                list.forEach { rows += ClassroomRow.Room(it) }
+            }
         notifyDataSetChanged()
     }
 
-    override fun getItemCount(): Int = items.size
+    override fun getItemCount(): Int = rows.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ClassroomViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_classroom, parent, false)
-        return ClassroomViewHolder(view)
+    override fun getItemViewType(position: Int): Int =
+        if (rows[position] is ClassroomRow.BuildingHeader) TYPE_HEADER else TYPE_ROOM
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == TYPE_HEADER) {
+            HeaderViewHolder(inflater.inflate(R.layout.item_classroom_building, parent, false))
+        } else {
+            RoomViewHolder(inflater.inflate(R.layout.item_classroom, parent, false))
+        }
     }
 
-    override fun onBindViewHolder(holder: ClassroomViewHolder, position: Int) {
-        holder.bind(items[position])
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        // 复用兜底：入场动画被滚动/数据替换打断时，条目可能残留半透明或位移
+        holder.itemView.alpha = 1f
+        holder.itemView.translationY = 0f
+        holder.itemView.scaleX = 1f
+        holder.itemView.scaleY = 1f
+        when (val row = rows[position]) {
+            is ClassroomRow.BuildingHeader -> (holder as HeaderViewHolder).bind(row)
+            is ClassroomRow.Room -> (holder as RoomViewHolder).bind(row.classroom)
+        }
     }
 
-    inner class ClassroomViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+    inner class HeaderViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val name: TextView = itemView.findViewById(R.id.tv_building_name)
+        private val count: TextView = itemView.findViewById(R.id.tv_building_count)
 
-        private val card: MaterialCardView = itemView.findViewById(R.id.card_classroom)
+        fun bind(row: ClassroomRow.BuildingHeader) {
+            name.text = row.name
+            count.text = "已加载 ${row.count} 间"
+        }
+    }
+
+    inner class RoomViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val name: TextView = itemView.findViewById(R.id.tv_classroom_name)
-        private val building: TextView = itemView.findViewById(R.id.tv_classroom_building)
         private val type: TextView = itemView.findViewById(R.id.tv_classroom_type)
-        private val seats: TextView = itemView.findViewById(R.id.tv_classroom_seats)
-        private val borrowableBadge: TextView = itemView.findViewById(R.id.tv_borrowable_badge)
+        private val meta: TextView = itemView.findViewById(R.id.tv_classroom_meta)
 
         fun bind(room: Classroom) {
-            name.text = room.name?.takeIf { it.isNotBlank() }
-                ?: room.code?.takeIf { it.isNotBlank() }
+            name.text = room.name?.trim().takeUnless { it.isNullOrEmpty() }
+                ?: room.code?.trim().takeUnless { it.isNullOrEmpty() }
                 ?: "未命名教室"
-            building.text = room.buildingName?.takeIf { it.isNotBlank() }
-                ?: room.buildingCode?.takeIf { it.isNotBlank() }
-                ?: "未知教学楼"
-            type.text = room.typeName?.takeIf { it.isNotBlank() } ?: "未分类"
-            val seatCount = room.seats?.trim().orEmpty()
-            seats.text = if (seatCount.isBlank()) "座位未知" else "$seatCount 座"
 
-            val primaryColor =
-                MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorPrimary)
-            val outlineVariant =
-                MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOutlineVariant)
-            val onSurfaceVariant =
-                MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            val typeText = room.typeName?.trim().orEmpty()
+            type.text = typeText
+            type.isVisible = typeText.isNotEmpty()
 
-            val borrowable = room.isBorrowable
-            borrowableBadge.text = if (borrowable) "可借用" else "不可借用"
-            borrowableBadge.setTextColor(if (borrowable) primaryColor else onSurfaceVariant)
-            card.strokeColor = if (borrowable) {
-                ColorUtils.setAlphaComponent(primaryColor, 0x4D)
-            } else {
-                outlineVariant
-            }
+            // 「54 座 · 常态化录播」：座位数优先，备注其次；都没有时隐藏整行
+            val metaParts = mutableListOf<String>()
+            room.seats?.trim()?.takeIf { it.isNotEmpty() }?.let { metaParts += "$it 座" }
+            room.remark?.trim()?.takeIf { it.isNotEmpty() }?.let { metaParts += it }
+            meta.text = metaParts.joinToString(" · ")
+            meta.isVisible = metaParts.isNotEmpty()
         }
+    }
+
+    private companion object {
+        const val TYPE_HEADER = 0
+        const val TYPE_ROOM = 1
     }
 }
