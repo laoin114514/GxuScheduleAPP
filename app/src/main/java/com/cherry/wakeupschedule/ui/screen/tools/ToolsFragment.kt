@@ -25,14 +25,11 @@ import androidx.navigation.navOptions
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.BindJwxtActivity
-import com.cherry.wakeupschedule.ClassScheduleActivity
 import com.cherry.wakeupschedule.ClassroomQueryActivity
-import com.cherry.wakeupschedule.CourseSelectionActivity
 import com.cherry.wakeupschedule.ExamScheduleActivity
 import com.cherry.wakeupschedule.GpaActivity
 import com.cherry.wakeupschedule.GradeQueryActivity
 import com.cherry.wakeupschedule.LevelExamActivity
-import com.cherry.wakeupschedule.OnlineLearningActivity
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.databinding.FragmentToolsBinding
 import com.cherry.wakeupschedule.service.JwxtAuthManager
@@ -169,18 +166,13 @@ class ToolsFragment : Fragment() {
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, ClassroomQueryActivity::class.java)) }),
             ToolItem("gpa", ctx.getString(R.string.tools_gpa), icon = R.drawable.ic_mtrl_chart,
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, GpaActivity::class.java)) }),
-        )),
-        // 教务只读查询：都走 gxuJwxtJavaClient 已封装好的模块，不涉及任何教务写操作
-        ToolSection(ctx.getString(R.string.tools_section_jwxt), ToolSection.Style.ICON_GRID, listOf(
-            ToolItem("class_schedule", ctx.getString(R.string.tools_class_schedule), icon = R.drawable.ic_mtrl_view_week,
-                onClick = { ctx -> ctx.startActivity(Intent(ctx, ClassScheduleActivity::class.java)) }),
-            ToolItem("selection", ctx.getString(R.string.tools_selection), icon = R.drawable.ic_mtrl_schedule,
-                onClick = { ctx -> ctx.startActivity(Intent(ctx, CourseSelectionActivity::class.java)) }),
-            ToolItem("online", ctx.getString(R.string.tools_online_course), icon = R.drawable.ic_mtrl_link,
-                onClick = { ctx -> ctx.startActivity(Intent(ctx, OnlineLearningActivity::class.java)) }),
+            // 等级考试：唯一保留的「教务只读查询」入口（实测数据稳定、页面已验收）
             ToolItem("level_exam", ctx.getString(R.string.tools_level_exam), icon = R.drawable.ic_mtrl_badge,
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, LevelExamActivity::class.java)) }),
         )),
+        // 以下教务查询入口先关闭，功能代码与页面保留，等打磨完成后在 buildSections 里恢复即可：
+        // 班级课表（ClassScheduleActivity）/ 选课核对（CourseSelectionActivity）/ 线上上课（OnlineLearningActivity）；
+        // 字符串资源 tools_class_schedule / tools_selection / tools_online_course 未删除。
         ToolSection(ctx.getString(R.string.tools_section_campus), ToolSection.Style.ICON_GRID, listOf(
             ToolItem("library", ctx.getString(R.string.tools_library), icon = R.drawable.ic_mtrl_book),
             ToolItem("campus_card", ctx.getString(R.string.tools_campus_card), icon = R.drawable.ic_mtrl_credit_card),
