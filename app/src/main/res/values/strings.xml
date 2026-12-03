@@ -162,7 +162,7 @@
     <string name="common_query">查询</string>
     <string name="grade_list_header">成绩明细</string>
     <string name="exam_list_header">考试明细</string>
-    <string name="gpa_intro">遍历全部学期获取成绩，按所有已有成绩计算平均学分绩点</string>
+    <string name="gpa_intro">一次获取全部学期成绩，按所有已有成绩计算平均学分绩点</string>
     <string name="gpa_metric_failed">不及格</string>
     <string name="common_calculate">计算</string>
     <string name="gpa_metric_weighted">加权平均分</string>

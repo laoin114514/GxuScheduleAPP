@@ -76,20 +76,11 @@
                             android:textColor="?attr/colorOnPrimary" />
                     </LinearLayout>
 
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        android:id="@+id/pb_calc"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:visibility="gone"
-                        app:trackCornerRadius="4dp"
-                        app:trackThickness="6dp" />
-
                     <TextView
                         android:id="@+id/tv_calc_status"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:textSize="@dimen/text_body_small"
                         android:textColor="?attr/colorPrimary"
                         android:visibility="gone" />
