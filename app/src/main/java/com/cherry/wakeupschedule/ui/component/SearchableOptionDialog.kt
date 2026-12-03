@@ -32,9 +32,10 @@ import kotlin.math.roundToInt
  * 用于「空闲教室」页的周次 / 教学楼选择：教学楼实测有 60 项，横向 chips 完全不可用，
  * 这里改成「点字段 → 弹窗内搜索 + 点选」，选项再多也能几秒内定位。
  *
- * 输入法处理（修复「搜索框无法正常打字」）：
- * - 弹窗显示时主动聚焦搜索框并 `showSoftInput`（部分 ROM 上自定义 Dialog 不会自动弹键盘）；
- * - 窗口设置 `SOFT_INPUT_ADJUST_RESIZE`，让弹窗整体被抬到键盘上方（搜索框/取消键不会被遮住）；
+ * 输入法处理（修复「搜索框无法正常打字 / 键盘点不动」）：
+ * - **不自动弹键盘**：打开弹窗时先展示完整列表（用户常常只是想选一项），
+ *   只有点搜索框时才唤起输入法（部分 ROM 自动弹的键盘会因弹窗窗口焦点问题点不动）；
+ * - 窗口设置 `SOFT_INPUT_ADJUST_RESIZE`，键盘弹出时弹窗整体被抬到键盘上方（搜索框/取消键不会被遮住）；
  *   部分 ROM 会把 IME insets 派发给弹窗，监听器再把列表从 6 行压到 3 行，小屏上也放得下；
  * - 过滤时不再 `removeAllViews` 重建行，而是预先建好所有行、只切换可见性，
  *   避免每次按键都触发整窗重新布局打断输入法组合输入（中文输入法尤其明显）。
@@ -95,11 +96,13 @@ class SearchableOptionDialog private constructor(
             val screenWidth = context.resources.displayMetrics.widthPixels
             setLayout(min((screenWidth * 0.85f).roundToInt(), dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            // 自定义 Dialog 的软键盘行为要自己声明：不加 ADJUST_RESIZE 时，部分 ROM 会
-            // 让键盘盖住弹窗、或干脆不给弹窗弹键盘（用户反馈的「输入法无法正常打字」）
+            // 自定义 Dialog 的软键盘行为要自己声明：
+            // - ADJUST_RESIZE：键盘弹出时把弹窗整体抬到键盘上方；
+            // - STATE_HIDDEN：打开弹窗时不要自动弹键盘（用户可能只是想选一项，不是搜索），
+            //   等用户主动点搜索框时再由 EditText 正常唤起输入法。
             setSoftInputMode(
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                        WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED
+                        WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
             )
         }
         setCanceledOnTouchOutside(true)
@@ -144,8 +147,9 @@ class SearchableOptionDialog private constructor(
             }
         }
 
-        // 弹窗显示后主动聚焦 + 弹键盘，并监听 IME 高度调整列表行数
-        searchView.post {
+        // 不自动聚焦/弹键盘：打开弹窗先让用户看到完整列表，想搜索时再点搜索框。
+        // 点搜索框时显式 requestFocus + showSoftInput，兼容部分 ROM 上「首次点输入框不弹键盘」的情况。
+        searchView.setOnClickListener {
             searchView.requestFocus()
             val imm = context.getSystemService(InputMethodManager::class.java)
             imm?.showSoftInput(searchView, InputMethodManager.SHOW_IMPLICIT)

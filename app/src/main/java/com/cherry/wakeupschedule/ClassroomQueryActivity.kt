@@ -268,7 +268,7 @@ class ClassroomQueryActivity : BaseActivity() {
 
         initSemesterAndDefaults()
         if (JwxtAuthManager.isBound()) {
-            loadOptionsThenQuery()
+            loadOptions()
         } else {
             showBindPrompt()
         }
@@ -278,10 +278,10 @@ class ClassroomQueryActivity : BaseActivity() {
         super.onResume()
         updateCurrentWeekText()
         updateQueryDateLabel()
-        // 从「绑定教务」页返回且绑定成功：重新初始化并自动查询一次
+        // 从「绑定教务」页返回且绑定成功：重新初始化并加载查询条件（仍然等用户点查询）
         if (!requestedOnce && JwxtAuthManager.isBound()) {
             initSemesterAndDefaults()
-            loadOptionsThenQuery()
+            loadOptions()
         }
     }
 
@@ -338,11 +338,13 @@ class ClassroomQueryActivity : BaseActivity() {
     // ── 选项加载（周次 / 教学楼 / 节次时间 / 日期换算） ──────────
 
     /**
-     * 拉一次周次列表、教学楼/节次定义和全学期日期换算，成功后自动查询一次。
+     * 拉一次周次列表、教学楼/节次定义和全学期日期换算，**不自动查询**。
      *
+     * 进入页面时用户往往还要先挑条件（周次/星期/节次/教学楼），自动查询既浪费一次请求，
+     * 也容易让人误以为「结果就是默认条件的结果」；这里只准备选项，等用户点「查询空闲教室」。
      * 三个接口互不依赖，分别 runCatching 降级：任何一个失败都不阻塞查询（用本地默认值兜底）。
      */
-    private fun loadOptionsThenQuery() {
+    private fun loadOptions() {
         val semester = semester
         if (semester == null) {
             showBindPrompt()
@@ -370,12 +372,12 @@ class ClassroomQueryActivity : BaseActivity() {
                 semesterDates = dates.orEmpty()
                 applyPeriodOptions(options?.periods.orEmpty())
                 requestedOnce = true
-                query()
+                showQueryGuidance()
             }.onFailure { error ->
-                // 选项接口失败不影响查询本身：用学期数据兜底后仍尝试查询
+                // 选项接口失败不影响查询本身：用学期/本地默认值兜底，仍可手动查询
                 requestedOnce = true
                 AppToast.warn(this@ClassroomQueryActivity, "查询条件加载失败：${error.message ?: "网络异常"}")
-                query()
+                showQueryGuidance()
             }
         }
     }
@@ -889,6 +891,25 @@ class ClassroomQueryActivity : BaseActivity() {
     }
 
     // ── 状态 ─────────────────────────────────────────────────
+
+    /**
+     * 进入页面后的引导：告诉用户先选条件、再点查询。
+     *
+     * 只在「还没查过」时显示（[lastRequest] 为空），避免覆盖用户已有结果。
+     */
+    private fun showQueryGuidance() {
+        if (lastRequest != null) return
+        tvResultHeader.isVisible = false
+        tvResultHint.isVisible = false
+        tvStaleHint.isVisible = false
+        tvResultFooter.isVisible = false
+        btnLoadMore.isVisible = false
+        showStatus(
+            text = "选好周次 / 星期 / 节次（或时间段）后，点「查询空闲教室」查看空闲教室",
+            loading = false,
+            iconRes = R.drawable.ic_mtrl_meeting_room
+        )
+    }
 
     private fun showBindPrompt() {
         showStatus(
