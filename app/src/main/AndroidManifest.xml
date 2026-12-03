@@ -61,6 +61,10 @@
         <activity
             android:name=".ClassroomQueryActivity"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 教学楼选择页：独立 Activity（输入法走系统标准流程；进入不自动弹键盘） -->
+        <activity
+            android:name=".BuildingPickerActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ClassScheduleActivity" />
         <activity android:name=".CourseSelectionActivity" />
         <activity android:name=".OnlineLearningActivity" />

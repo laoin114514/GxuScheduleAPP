@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -184,6 +185,23 @@ class ClassroomQueryActivity : BaseActivity() {
     )
 
     private var lastRequest: QueryRequest? = null
+
+    /**
+     * 教学楼选择页结果：独立 Activity 返回楼号（空串 = 全部教学楼）。
+     *
+     * 从 Dialog 改成 Activity 的原因见 [BuildingPickerActivity] 注释（Dialog 搜索框在部分机型上
+     * 键盘弹出后点不动）；这里只接收结果并更新筛选条件。
+     */
+    private val buildingPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val code = result.data?.getStringExtra(BuildingPickerActivity.EXTRA_RESULT_CODE).orEmpty()
+        selectedBuilding = buildings.firstOrNull { it.code == code }
+        tvBuildingValue.text = selectedBuilding?.name?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: "全部教学楼"
+        markConditionsChanged()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -532,29 +550,17 @@ class ClassroomQueryActivity : BaseActivity() {
         markConditionsChanged()
     }
 
+    /** 打开独立的教学楼选择页（列表直接展示、点选即返回；想搜索再点页内搜索框） */
     private fun showBuildingPicker() {
-        val options = mutableListOf(SelectOption("全部教学楼"))
-        options += buildings.map { building ->
-            SelectOption(building.name?.trim().takeUnless { it.isNullOrEmpty() } ?: building.code.orEmpty())
+        val names = buildings.map { building ->
+            building.name?.trim().takeUnless { it.isNullOrEmpty() } ?: building.code.orEmpty()
         }
-        val selectedIndex = if (selectedBuilding == null) {
-            0
-        } else {
-            val index = buildings.indexOfFirst { it.code == selectedBuilding?.code }
-            if (index >= 0) index + 1 else 0
-        }
-        SearchableOptionDialog.show(
-            context = this,
-            title = "选择教学楼",
-            searchHint = "搜索教学楼名称",
-            options = options,
-            selectedIndex = selectedIndex
-        ) { index ->
-            selectedBuilding = if (index <= 0) null else buildings.getOrNull(index - 1)
-            tvBuildingValue.text = selectedBuilding?.name?.trim().takeUnless { it.isNullOrEmpty() }
-                ?: "全部教学楼"
-            markConditionsChanged()
-        }
+        val codes = buildings.map { it.code.orEmpty() }
+        val intent = Intent(this, BuildingPickerActivity::class.java)
+            .putStringArrayListExtra(BuildingPickerActivity.EXTRA_NAMES, ArrayList(names))
+            .putStringArrayListExtra(BuildingPickerActivity.EXTRA_CODES, ArrayList(codes))
+            .putExtra(BuildingPickerActivity.EXTRA_SELECTED_CODE, selectedBuilding?.code.orEmpty())
+        buildingPickerLauncher.launch(intent)
     }
 
     private fun showTimePicker(isStart: Boolean) {
