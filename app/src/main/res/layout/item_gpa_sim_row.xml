@@ -31,7 +31,8 @@
         android:paddingVertical="8dp"
         android:textSize="@dimen/text_body"
         android:textColor="?attr/colorOnSurface"
-        android:textColorHint="?attr/colorOnSurfaceVariant" />
+        android:textColorHint="?attr/colorOnSurfaceVariant"
+            android:autoHandwritingEnabled="false" />
 
     <EditText
         android:id="@+id/et_value"
@@ -48,7 +49,8 @@
         android:paddingVertical="8dp"
         android:textSize="@dimen/text_body"
         android:textColor="?attr/colorOnSurface"
-        android:textColorHint="?attr/colorOnSurfaceVariant" />
+        android:textColorHint="?attr/colorOnSurfaceVariant"
+            android:autoHandwritingEnabled="false" />
 
     <ImageView
         android:id="@+id/btn_remove"

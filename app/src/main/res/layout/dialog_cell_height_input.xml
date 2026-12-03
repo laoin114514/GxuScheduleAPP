@@ -18,7 +18,8 @@
         android:imeOptions="actionDone"
         android:textSize="@dimen/text_subtitle"
         android:textColor="?attr/colorOnSurface"
-        android:textColorHint="?attr/colorOnSurfaceVariant" />
+        android:textColorHint="?attr/colorOnSurfaceVariant"
+            android:autoHandwritingEnabled="false" />
 
     <TextView
         android:id="@+id/tv_cell_height_range"

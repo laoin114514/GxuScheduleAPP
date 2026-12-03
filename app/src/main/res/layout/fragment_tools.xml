@@ -76,7 +76,8 @@
                 android:maxLines="1"
                 android:textColor="?attr/colorOnSurface"
                 android:textColorHint="?attr/colorOutline"
-                android:textSize="@dimen/text_body_small" />
+                android:textSize="@dimen/text_body_small"
+            android:autoHandwritingEnabled="false" />
         </FrameLayout>
 
         <!-- 内容区：列表 + 搜索无结果空状态（只覆盖列表区，保留顶栏与搜索框） -->

@@ -382,6 +382,7 @@
 
                     <EditText
                         android:id="@+id/et_classroom_keyword"
+            android:autoHandwritingEnabled="false"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginTop="4dp"

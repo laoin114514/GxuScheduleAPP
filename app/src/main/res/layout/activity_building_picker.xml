@@ -34,6 +34,7 @@
         <!-- 搜索框：默认不聚焦、不弹键盘，用户想搜索时再点 -->
         <EditText
             android:id="@+id/et_building_search"
+            android:autoHandwritingEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:background="@drawable/bg_grade_field"

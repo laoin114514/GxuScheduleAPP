@@ -33,6 +33,7 @@
     <!-- 搜索框：只有选项较多时才需要，调用方通过 searchHint=null 隐藏 -->
     <EditText
         android:id="@+id/et_dialog_search"
+            android:autoHandwritingEnabled="false"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginStart="16dp"
