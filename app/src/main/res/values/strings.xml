@@ -19,6 +19,7 @@
     <string name="tools_search_empty">未找到相关工具</string>
     <string name="tools_search_empty_action">清除搜索</string>
     <string name="tools_section_academic">学业服务</string>
+    <string name="tools_section_jwxt">教务查询</string>
     <string name="tools_section_campus">校园生活</string>
     <string name="tools_section_study">学习工具</string>
     <string name="tools_coming_soon">即将上线</string>
@@ -30,6 +31,10 @@
     <string name="tools_exams">考试安排</string>
     <string name="tools_classroom">教室查询</string>
     <string name="tools_gpa">绩点计算</string>
+    <string name="tools_class_schedule">班级课表</string>
+    <string name="tools_selection">选课核对</string>
+    <string name="tools_online_course">线上上课</string>
+    <string name="tools_level_exam">等级考试</string>
     <string name="tools_library">图书馆</string>
     <string name="tools_campus_card">校园卡</string>
     <string name="tools_campus_map">校园地图</string>
@@ -40,6 +45,10 @@
     <string name="tools_notes_sub">灵感随手记</string>
     <string name="tools_export">课表导出</string>
     <string name="tools_export_sub">生成课表图片，轻松分享</string>
+
+    <!-- ===== 空闲教室（查询条件选择器弹窗） ===== -->
+    <string name="classroom_search_hint_building">搜索教学楼名称</string>
+    <string name="classroom_search_no_match">没有匹配项</string>
 
     <!-- ===== 课表导出（工具页入口 → 预览 → 保存到相册 / 分享） ===== -->
     <string name="export_preview_title">课表预览</string>
@@ -153,7 +162,7 @@
     <string name="common_query">查询</string>
     <string name="grade_list_header">成绩明细</string>
     <string name="exam_list_header">考试明细</string>
-    <string name="gpa_intro">遍历全部学期获取成绩，按所有已有成绩计算平均学分绩点</string>
+    <string name="gpa_intro">一次获取全部学期成绩，按所有已有成绩计算平均学分绩点</string>
     <string name="gpa_metric_failed">不及格</string>
     <string name="common_calculate">计算</string>
     <string name="gpa_metric_weighted">加权平均分</string>

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 可搜索的单选弹窗：标题 + 搜索框 + 可滚动选项列表 + 取消。
+     用于「空闲教室」页的周次 / 教学楼选择（教学楼有 60 项，需要搜索过滤）。
+     视觉沿用 SelectionDialog：暗色半透明卡片 + 圆角 + 主题色装饰线。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ll_dialog_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_selection_dialog"
+    android:paddingTop="24dp"
+    android:paddingBottom="12dp">
+
+    <TextView
+        android:id="@+id/tv_dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="24dp"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="12dp"
+        android:gravity="center"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="@dimen/text_title"
+        android:textStyle="bold" />
+
+    <View
+        android:id="@+id/v_dialog_accent"
+        android:layout_width="48dp"
+        android:layout_height="1.5dp"
+        android:layout_gravity="center"
+        android:layout_marginBottom="16dp" />
+
+    <!-- 搜索框：只有选项较多时才需要，调用方通过 searchHint=null 隐藏 -->
+    <EditText
+        android:id="@+id/et_dialog_search"
+            android:autoHandwritingEnabled="false"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_input_field"
+        android:hint="@string/classroom_search_hint_building"
+        android:imeOptions="actionSearch"
+        android:importantForAutofill="no"
+        android:inputType="text"
+        android:maxLines="1"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:textColor="?attr/colorOnSurface"
+        android:textColorHint="?attr/colorOnSurfaceVariant"
+        android:textSize="@dimen/text_body_small" />
+
+    <ScrollView
+        android:id="@+id/sv_dialog_options"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fillViewport="false"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:id="@+id/ll_dialog_options"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp" />
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/tv_dialog_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:layout_marginBottom="20dp"
+        android:gravity="center"
+        android:text="@string/classroom_search_no_match"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="@dimen/text_body_small"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/btn_dialog_cancel"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:background="?attr/selectableItemBackground"
+        android:gravity="center"
+        android:text="@string/common_cancel"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="@dimen/text_body_small"
+        android:textStyle="bold" />
+</LinearLayout>

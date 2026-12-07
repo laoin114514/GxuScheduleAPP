@@ -106,7 +106,8 @@
                         android:layout_height="56dp"
                         android:inputType="text"
                         android:singleLine="true"
-                        android:textColor="?attr/colorOnSurface" />
+                        android:textColor="?attr/colorOnSurface"
+                        android:autoHandwritingEnabled="false" />
 
                 </com.google.android.material.textfield.TextInputLayout>
 
@@ -135,7 +136,8 @@
                         android:layout_height="56dp"
                         android:inputType="textPassword"
                         android:singleLine="true"
-                        android:textColor="?attr/colorOnSurface" />
+                        android:textColor="?attr/colorOnSurface"
+                        android:autoHandwritingEnabled="false" />
 
                 </com.google.android.material.textfield.TextInputLayout>
 

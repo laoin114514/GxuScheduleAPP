@@ -33,7 +33,6 @@ import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
 import com.google.android.material.progressindicator.CircularProgressIndicator
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -43,8 +42,8 @@ import kotlin.math.roundToInt
 /**
  * 绩点计算页。
  *
- * - 计算：点「计算」**遍历全部学期**从教务拉取成绩并整学期覆盖入库（[GradeImportService]），
- *   期间用进度条 + 文案展示「正在获取哪个学期（第几个/共几个）」，让用户有感知
+ * - 计算：点「计算」**一次拉取全部学期成绩**（[GradeImportService.fetchAndSaveAllGrades]），
+ *   按「学年+学期」分组整学期覆盖入库；原先按学期串行 N 次请求的写法已废弃
  * - 汇总：入库后按**所有**已有成绩计算平均学分绩点等指标，并把结果持久化（[GpaResultStore]），
  *   下次打开直接展示并显示「上次计算时间」
  * - 明细：按学期列出各学期绩点与学分
@@ -64,7 +63,6 @@ class GpaActivity : BaseActivity() {
     private lateinit var btnSpinner: CircularProgressIndicator
     private lateinit var calcLabel: TextView
     private lateinit var calcStatus: TextView
-    private lateinit var calcProgress: LinearProgressIndicator
     private lateinit var lastCalcText: TextView
     private lateinit var gpaText: TextView
     private lateinit var weightedText: TextView
@@ -117,7 +115,6 @@ class GpaActivity : BaseActivity() {
         btnSpinner = findViewById(R.id.pb_calc_button)
         calcLabel = findViewById(R.id.tv_calc_label)
         calcStatus = findViewById(R.id.tv_calc_status)
-        calcProgress = findViewById(R.id.pb_calc)
         lastCalcText = findViewById(R.id.tv_last_calc)
         gpaText = findViewById(R.id.tv_gpa)
         weightedText = findViewById(R.id.tv_metric_weighted)
@@ -141,8 +138,6 @@ class GpaActivity : BaseActivity() {
         findViewById<View>(R.id.btn_add_course).setOnClickListener { addSimRow(focus = true) }
         findViewById<View>(R.id.btn_clear_sim).setOnClickListener { resetSimRows() }
 
-        calcProgress.max = 1
-        calcProgress.setProgressCompat(0, false)
         btnSpinner.isIndeterminate = true
         btnSpinner.setIndicatorColor(themeColor(com.google.android.material.R.attr.colorOnPrimary))
 
@@ -172,7 +167,7 @@ class GpaActivity : BaseActivity() {
         }
     }
 
-    // ── 计算（遍历全部学期） ──────────────────────────────
+    // ── 计算（一次拉全量成绩，按学期分组入库） ──────────────
 
     private fun calculate() {
         if (calculating) return
@@ -187,26 +182,22 @@ class GpaActivity : BaseActivity() {
         }
 
         setCalculating(true)
-        showProgress(0, targets.size, "正在连接教务…")
+        showCalcStatus("正在从教务获取全部学期成绩…")
 
         lifecycleScope.launch {
-            var totalCount = 0
-            for ((index, semester) in targets.withIndex()) {
-                showProgress(index, targets.size, "正在获取 ${semester.label}（${index + 1}/${targets.size}）…")
-                val result = GradeImportService.fetchAndSaveGradesForSemester(this@GpaActivity, semester)
-                if (isFinishing || isDestroyed) return@launch
-                val error = result.exceptionOrNull()
-                if (error != null) {
-                    setCalculating(false)
-                    showCalcError(error.message ?: "获取成绩失败")
-                    return@launch
-                }
-                totalCount += result.getOrDefault(0)
-                // 该学期已完成，进度推进一格
-                showProgress(index + 1, targets.size, "已完成 ${semester.label}（${index + 1}/${targets.size}）")
+            // 一次请求拉回全部学期的成绩（原先按学期串行 N 次，每次都可能触发重登），
+            // 由 GradeImportService 按「学年+学期」分组覆盖入库
+            val result = GradeImportService.fetchAndSaveAllGrades(this@GpaActivity)
+            if (isFinishing || isDestroyed) return@launch
+            val error = result.exceptionOrNull()
+            if (error != null) {
+                setCalculating(false)
+                showCalcError(error.message ?: "获取成绩失败")
+                return@launch
             }
+            val info = result.getOrThrow()
+            showCalcStatus("正在汇总计算绩点…")
 
-            showProgress(targets.size, targets.size, "正在汇总计算绩点…")
             val grades = gradeDataManager.loadAllGrades()
             if (isFinishing || isDestroyed) return@launch
             allGrades = grades
@@ -219,12 +210,17 @@ class GpaActivity : BaseActivity() {
             setCalculating(false)
             renderSummary()
             render()
-            AppToast.success(this@GpaActivity, "已更新 $totalCount 条成绩")
+            AppToast.success(this@GpaActivity, buildString {
+                append("已更新 ${info.totalCount} 条成绩（${info.semesterCount} 个学期）")
+                if (info.unmatchedCount > 0) {
+                    append("；${info.unmatchedCount} 条未匹配到本地学期，未写入")
+                }
+            })
         }
     }
 
     /**
-     * 计算态开关：同时负责 [calculating] 标志与按钮/进度的显隐。
+     * 计算态开关：同时负责 [calculating] 标志与按钮/状态文案的显隐。
      *
      * 标志必须在这里复位——之前只切换了按钮样式、没复位标志，导致算过一次后
      * 再点「计算」会被 [calculate] 开头的防重入判断直接拦掉（点了没反应）。
@@ -237,23 +233,23 @@ class GpaActivity : BaseActivity() {
         // 按钮内转圈：只在计算时出现并在原地旋转
         btnSpinner.visibility = if (loading) View.VISIBLE else View.GONE
         if (!loading) {
-            calcProgress.visibility = View.GONE
             calcStatus.visibility = View.GONE
         }
     }
 
-    /** 进度反馈：进度条 +「正在获取 xx（3/8）」文案 */
-    private fun showProgress(done: Int, total: Int, text: String) {
-        calcProgress.visibility = View.VISIBLE
-        calcProgress.max = total.coerceAtLeast(1)
-        calcProgress.setProgressCompat(done, true)
+    /**
+     * 计算状态文案。
+     *
+     * 现在「计算」是一次请求拉回全部学期成绩（不再逐学期查询），没有可展示的进度比例，
+     * 所以去掉进度条，只保留文案 + 按钮内转圈作为过程反馈。
+     */
+    private fun showCalcStatus(text: String) {
         calcStatus.visibility = View.VISIBLE
         calcStatus.setTextColor(primaryColor)
         calcStatus.text = text
     }
 
     private fun showCalcError(message: String) {
-        calcProgress.visibility = View.GONE
         calcStatus.visibility = View.VISIBLE
         calcStatus.setTextColor(errorColor)
         calcStatus.text = message
