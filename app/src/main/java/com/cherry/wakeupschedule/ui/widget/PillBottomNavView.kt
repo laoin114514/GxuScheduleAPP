@@ -163,6 +163,12 @@ class PillBottomNavView @JvmOverloads constructor(
     /** 指示器是否已按首帧布局落位（首帧直接放上去，不播滑动动画） */
     private var indicatorPlaced = false
 
+    /** 滑块是否正在播放滑动动画（布局变化时要「追目标」，不能直接瞬移打断动画） */
+    private var indicatorAnimating = false
+
+    /** 选中切换后等待下一帧布局完成再开始滑动（角标显隐/文字加粗会改变页签位置） */
+    private var pendingAnimatedPlacement = false
+
     /** 「我的」页签红点当前是否点亮（避免重复播放入场动画） */
     private var updateHintShown = false
 
@@ -267,16 +273,33 @@ class PillBottomNavView @JvmOverloads constructor(
     }
 
     private fun selectInternal(id: Int, animate: Boolean) {
-        // 重复选中同一页签时也要校准角标与指示器（冷启动首次同步走的就是这条分支）
+        // 重复选中同一页签时也要校准角标与指示器（冷启动首次同步走的就是这条分支）；
+        // 但如果滑块正在播动画（例如刚切走、系统又补发一次同一目的地），不要瞬移打断它
         if (id != 0 && id == selectedId) {
             syncBadgeVisibility()
-            if (indicatorPlaced) placeIndicator(selectId = id, animate = false)
+            if (indicatorPlaced && !indicatorAnimating && !pendingAnimatedPlacement) {
+                placeIndicator(selectId = id, animate = false)
+            }
             return
         }
         selectedId = id
         items.forEach { bindItem(it, it.tab.id == id, animate) }
         syncBadgeVisibility()
-        if (indicatorPlaced) placeIndicator(selectId = id, animate = animate)
+        if (!indicatorPlaced) return
+
+        if (animate && Motion.enabled()) {
+            // 选中态会改动角标显隐/文字字重，页签位置要等这一轮布局跑完才准；
+            // 先记为「待落位」，下一帧再开始滑动，避免滑到旧坐标或被布局回调打断。
+            pendingAnimatedPlacement = true
+            post {
+                if (!pendingAnimatedPlacement || !isAttachedToWindow) return@post
+                pendingAnimatedPlacement = false
+                placeIndicator(selectId = selectedId, animate = true)
+            }
+        } else {
+            pendingAnimatedPlacement = false
+            placeIndicator(selectId = id, animate = false)
+        }
     }
 
     /** 转换角标只在「课表」页签激活时出现，避免在工具/我的页误触 */
@@ -353,6 +376,7 @@ class PillBottomNavView @JvmOverloads constructor(
         val canAnimate = animate && indicatorPlaced && Motion.enabled()
         if (!canAnimate) {
             indicator.animate().cancel()
+            indicatorAnimating = false
             indicator.x = targetX
             indicator.y = targetY
             indicator.alpha = 1f
@@ -363,6 +387,7 @@ class PillBottomNavView @JvmOverloads constructor(
 
         // 滑动 + 轻微的横向拉伸（移动中的胶囊像被"带"过去，而不是闪现）
         indicator.animate().cancel()
+        indicatorAnimating = true
         indicator.animate()
             .x(targetX)
             .y(targetY)
@@ -371,6 +396,7 @@ class PillBottomNavView @JvmOverloads constructor(
             .scaleY(1f)
             .setDuration(Motion.MEDIUM)
             .setInterpolator(OvershootInterpolator(1.10f))
+            .withEndAction { indicatorAnimating = false }
             .start()
         return true
     }
@@ -383,7 +409,11 @@ class PillBottomNavView @JvmOverloads constructor(
             // 首帧可能还没拿到窗口坐标：放不进去就保持未落位，下一帧布局再试
             indicatorPlaced = placeIndicator(selectedId, animate = false)
         } else if (changed) {
-            placeIndicator(selectedId, animate = false)
+            // 布局尺寸变化（字体缩放/横竖屏/窗口 inset）时要重新落位；
+            // 若滑块正在滑动或已排队等待滑动，就让动画接着滑到新坐标，不能瞬移打断它
+            // ——否则用户会看到「滑块直接跳过去」而不是滑过去。
+            if (pendingAnimatedPlacement) return
+            placeIndicator(selectedId, animate = indicatorAnimating)
         }
     }
 
