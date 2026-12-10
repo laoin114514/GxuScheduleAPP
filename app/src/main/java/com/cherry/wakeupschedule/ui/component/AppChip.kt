@@ -1,9 +1,11 @@
 package com.cherry.wakeupschedule.ui.component
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -15,7 +17,6 @@ import androidx.annotation.AttrRes
 import androidx.annotation.DrawableRes
 import androidx.core.graphics.ColorUtils
 import com.cherry.wakeupschedule.R
-import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 import kotlin.math.roundToInt
 
@@ -68,7 +69,7 @@ fun Context.createAppChip(
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = chipDp(8) }
-        background = GradientDrawable().apply {
+        val chipBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = chipDp(999).toFloat()
             when {
@@ -83,8 +84,21 @@ fun Context.createAppChip(
                 }
             }
         }
-        // 统一动效令牌：按压反馈 + 轻触感；chip 常被整行重建，所以不做依赖 View 生命周期的脉冲动画
-        setOnTouchListener(Motion.press(this, pressedScale = 0.94f))
+        // chip 常出现在可横滑的筛选行里：不做按压缩放（横滑起手会「捏」一下），
+        // 改用胶囊形状的水波纹 + 点击轻触感，横滑/竖滑都不会干扰
+        val rippleBase = when {
+            selected -> if (accent != null) onError else onPrimary
+            else -> onSurfaceVariant
+        }
+        background = RippleDrawable(
+            ColorStateList.valueOf(ColorUtils.setAlphaComponent(rippleBase, 0x1F)),
+            chipBg,
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = chipDp(999).toFloat()
+                setColor(Color.WHITE)
+            }
+        )
         setOnClickListener {
             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             onClick()

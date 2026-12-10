@@ -94,6 +94,9 @@ class CourseOverviewAdapter : RecyclerView.Adapter<CourseOverviewAdapter.GroupVi
             adjustBadge.visibility = if (group.hasAdjustment) View.VISIBLE else View.GONE
 
             itemView.setOnClickListener {
+                // 入场还没播完就被点击：先落到终态，避免 pulse 取消入场动画后卡片停在半透明
+                itemView.alpha = 1f
+                itemView.translationY = 0f
                 // 点击确认：卡片轻微脉冲，再接自底部滑入的详情弹层
                 Motion.pulse(itemView, scale = 1.02f, duration = Motion.FAST)
                 SchedulePageDetailDialog.show(

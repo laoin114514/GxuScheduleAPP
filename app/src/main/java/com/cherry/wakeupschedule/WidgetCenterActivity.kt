@@ -111,7 +111,6 @@ class WidgetCenterActivity : BaseActivity() {
             syncChipRow(position)
             updateDots(position.toFloat())
             playPageEntranceIfNeeded(position)
-            bindPagePress(position)
         }
 
         override fun onPageScrolled(position: Int, offset: Float, offsetPixels: Int) {
@@ -138,10 +137,9 @@ class WidgetCenterActivity : BaseActivity() {
         setupDots()
         // 落地第 1 页「下课倒计时」
         syncChipRow(0)
-        // 首屏页有时收不到 onPageSelected：补一次卡片入场与按压反馈
+        // 首屏页有时收不到 onPageSelected：补一次卡片入场
         binding.viewPager.post {
             playPageEntranceIfNeeded(0)
-            bindPagePress(0)
         }
 
         // 页面渐变是蓝灰调，圆钮用纯白（浅色）才不糊进背景
@@ -520,32 +518,6 @@ class WidgetCenterActivity : BaseActivity() {
                 duration = Motion.ENTRANCE,
                 fromY = 8f
             )
-        }
-    }
-
-    /**
-     * 预览卡按压反馈：预览本身没有点击行为（也不改交互），
-     * 设为 clickable 只是为了让 View 能收到完整的按下/抬手事件，避免动画卡在按下态。
-     * 一键添加按钮的点击回调在 Adapter 里，Motion.press 只挂 OnTouchListener，不会覆盖点击。
-     */
-    private fun bindPagePress(position: Int, retries: Int = 1) {
-        binding.viewPager.post {
-            val pageRoot = pageRootOf(position)
-            if (pageRoot == null) {
-                // 页还没布局出来：再等一帧
-                if (retries > 0) bindPagePress(position, retries - 1)
-                return@post
-            }
-            arrayOf(R.id.preview_widget, R.id.preview_widget_small).forEach { id ->
-                pageRoot.findViewById<View>(id)?.let { preview ->
-                    preview.isClickable = true
-                    Motion.press(preview, pressedScale = 0.97f)
-                }
-            }
-            val recycler = binding.viewPager.getChildAt(0) as? RecyclerView ?: return@post
-            val holder = recycler.findViewHolderForAdapterPosition(position)
-                as? WidgetCenterPagerAdapter.PageHolder ?: return@post
-            holder.footers.forEach { (footer, _) -> Motion.press(footer.btnWidgetAdd) }
         }
     }
 

@@ -21,10 +21,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.cherry.wakeupschedule.ui.feedback.AppToast
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -1169,12 +1171,23 @@ class ScheduleFragment : Fragment() {
                         scaleY = 0.85f
                     }
                 }
-                // B8：学期色块按压缩放反馈（沿用波浪入场；按压会取消入场动画，
-                // 所以按下时兜底把透明度拉满，避免色块停在半透明）
-                val pressFeedback = Motion.press(item, pressedScale = 0.94f)
+                // 不做按压缩放：学期色块在可上下滚动的菜单里，手指按下准备滑动时
+                // 色块先缩小再回弹会显得「粘手」；按下反馈改用圆角水波纹，
+                // 选中态仍由描边 + 圆点表达，点击后照旧切换学期。
+                item.foreground = RippleDrawable(
+                    ColorStateList.valueOf(
+                        ColorUtils.setAlphaComponent(onSurfaceVariantColor, 0x1F)
+                    ),
+                    null,
+                    GradientDrawable().apply {
+                        setColor(Color.WHITE)
+                        cornerRadius = 16f * density
+                    }
+                )
                 item.setOnTouchListener { v, event ->
+                    // 入场还没播完就被按下时把透明度拉满，避免停在半透明
                     if (event.actionMasked == MotionEvent.ACTION_DOWN) v.alpha = 1f
-                    pressFeedback.onTouch(v, event)
+                    false
                 }
 
                 // 色块容器：已填充课表的学期画迷你风景，未填充保持素色块；

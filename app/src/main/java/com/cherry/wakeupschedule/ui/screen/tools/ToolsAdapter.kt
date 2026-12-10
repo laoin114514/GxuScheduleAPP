@@ -1,11 +1,12 @@
 package com.cherry.wakeupschedule.ui.screen.tools
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -191,7 +192,8 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
 
         val primary = attr(ctx, com.google.android.material.R.attr.colorPrimary)
         val onPrimary = attr(ctx, com.google.android.material.R.attr.colorOnPrimary)
-        hero.background = GradientDrawable(
+        // 按压反馈：列表内不做缩放（起滑会「粘」），改用白色水波纹盖在渐变底上
+        val heroBg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
                 ColorUtils.blendARGB(primary, Color.WHITE, 0.10f),
@@ -199,6 +201,11 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 ColorUtils.blendARGB(primary, Color.BLACK, 0.30f)
             )
         ).apply { cornerRadius = dp(ctx, 24).toFloat() }
+        hero.background = RippleDrawable(
+            ColorStateList.valueOf(0x40FFFFFF),
+            heroBg,
+            roundedMask(ctx, 24)
+        )
 
         val content = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -256,7 +263,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
         }
         hero.addView(arrow)
 
-        bindHeroPress(hero)
+        // 列表里的大卡不做按压缩放：工具页是 RecyclerView，
+        // 手指按下准备滚动时卡片会先缩小、滚动接管后再回弹，纵向滑动会显得「粘手」。
+        // 按压反馈由上面包在渐变底外的 RippleDrawable 水波纹承担。
         hero.setOnClickListener { handleClick(it, item) }
     }
 
@@ -288,6 +297,16 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                     android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f),
                     android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
                 ).apply { setMargins(0, dp(ctx, 6), 0, dp(ctx, 6)) }
+                // 列表内不做按压缩放（起滑会「粘」），用圆角水波纹表达按压
+                foreground = RippleDrawable(
+                    ColorStateList.valueOf(
+                        ColorUtils.setAlphaComponent(
+                            attr(ctx, com.google.android.material.R.attr.colorOnSurface), 0x1F
+                        )
+                    ),
+                    null,
+                    roundedMask(ctx, 16)
+                )
 
                 val box = FrameLayout(ctx).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48))
@@ -314,7 +333,6 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(ctx, 7) })
 
-                Motion.press(this)
                 setOnClickListener { handleClick(it, item) }
             }
             grid.addView(cell)
@@ -423,7 +441,6 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 card.addView(col)
             }
 
-            Motion.press(card)
             card.setOnClickListener { handleClick(it, item) }
 
             if (item.wide) {
@@ -460,24 +477,6 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
         currentRow?.let { (grid as LinearLayout).addView(it) }
     }
 
-    /**
-     * 推荐大卡的按压反馈。
-     *
-     * 这张卡同时有入场动画与按压缩放，两者都走 ViewPropertyAnimator：
-     * 入场没播完就被按下时，按压缩放会 cancel 掉入场动画，把透明度/位移卡在中间。
-     * 这里在按下瞬间先把入场落到终态，只保留按压缩放。
-     */
-    private fun bindHeroPress(hero: View) {
-        val press = Motion.press(hero)
-        hero.setOnTouchListener { view, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                view.alpha = 1f
-                view.translationY = 0f
-            }
-            press.onTouch(view, event)
-        }
-    }
-
     // ── 工具方法 ────────────────────────────────────────────────
 
     /** 已配置跳转的工具直接执行；未配置的以「敬请期待」占位 */
@@ -497,6 +496,12 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
     }
 
     private fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
+
+    /** 圆角矩形遮罩：给 RippleDrawable 限出水波纹形状 */
+    private fun roundedMask(ctx: Context, radiusDp: Int) = GradientDrawable().apply {
+        setColor(Color.WHITE)
+        cornerRadius = dp(ctx, radiusDp).toFloat()
+    }
 
     class RowViewHolder(itemView: View, val viewType: Int) : RecyclerView.ViewHolder(itemView)
 

@@ -150,14 +150,10 @@ class ProfileFragment : Fragment() {
             }
         }
 
-        // 行按压统一走 Motion.press（与工具卡/底部导航同一手感）；
-        // 这些行内部没有其它 scale 动画，不会互相抢 transform
-        listOf(
-            R.id.item_bind_jwxt, R.id.item_profile, R.id.btn_edit_account, R.id.btn_unbind,
-            R.id.item_semester, R.id.item_theme_mode, R.id.item_schedule_appearance,
-            R.id.item_font_size, R.id.item_time_table, R.id.item_widget,
-            R.id.item_about, R.id.item_feedback
-        ).forEach { id -> view.findViewById<View>(id)?.let { Motion.press(it) } }
+        // 可滚动列表里的行不要加按压缩放：手指按下准备滑动时行会先缩小、
+        // 滚动被 ScrollView 接管后又回弹，看起来像「拖动前先粘一下」。
+        // 行的按压反馈统一交给布局里的 ?attr/selectableItemBackground（水波纹），
+        // 水波纹在滚动接管时会被系统直接取消，不会干扰滑动手感。
     }
 
     /**

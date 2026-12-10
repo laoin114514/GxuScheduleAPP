@@ -87,12 +87,13 @@
             android:layout_weight="1"
             android:layout_marginTop="8dp">
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.cherry.wakeupschedule.ui.widget.QuickTapRecyclerView
                 android:id="@+id/recycler_tools"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:paddingBottom="20dp"
+                android:overScrollMode="never"
                 android:scrollbars="none" />
 
             <LinearLayout

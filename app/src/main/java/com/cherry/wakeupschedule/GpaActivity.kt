@@ -1,7 +1,10 @@
 package com.cherry.wakeupschedule
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -131,10 +134,18 @@ class GpaActivity : BaseActivity() {
         simDeltaText = findViewById(R.id.tv_sim_delta)
         simCreditsText = findViewById(R.id.tv_sim_credits)
 
-        btnCalc.background = primaryButtonBackground()
+        // 不做按压缩放：计算按钮在可滚动页面里，起滑时缩放会显得「粘手」；
+        // 反馈改为主色底上的白色水波纹（自定义背景不是 Material 状态层，需要手动包一层）
+        btnCalc.background = RippleDrawable(
+            ColorStateList.valueOf(0x33FFFFFF),
+            primaryButtonBackground(),
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.WHITE)
+            }
+        )
         btnCalc.setOnClickListener { calculate() }
-        // 按压缩放反馈统一走 Motion.press（与工具页卡片同一手感）
-        Motion.press(btnCalc, pressedScale = 0.98f)
         findViewById<View>(R.id.btn_add_course).setOnClickListener { addSimRow(focus = true) }
         findViewById<View>(R.id.btn_clear_sim).setOnClickListener { resetSimRows() }
 

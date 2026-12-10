@@ -6,10 +6,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -627,7 +625,11 @@ class WeekPagerAdapter(
                         setMargins(leftMargin, topMargin, 0, 0)
                     }
                     background = cardBg
-                    setOnClickListener {
+                    setOnClickListener { v ->
+                        // 入场还没播完就被点击：先落到终态，避免 pulse 取消入场动画后
+                        // 卡片停在半透明/位移未归零（列表复用安全）
+                        v.alpha = 1f
+                        v.translationY = 0f
                         // 点击确认：卡片轻微脉冲（B3 弹层是自底部滑入的 bottom sheet，不做 pivot 缩放）
                         Motion.pulse(this, scale = 1.04f, duration = Motion.FAST)
                         if (sorted.size > 1) {
@@ -639,23 +641,10 @@ class WeekPagerAdapter(
                             )
                         }
                     }
-                    setOnTouchListener { v, event ->
-                        when (event.action) {
-                            MotionEvent.ACTION_DOWN -> {
-                                // 入场动画还没播完就被按下：把透明度拉满，
-                                // 否则按压动画会取消入场动画、卡片停在半透明（列表复用安全）
-                                v.alpha = 1f
-                                v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
-                            }
-                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                v.animate().scaleX(1f).scaleY(1f)
-                                    .setDuration(160)
-                                    .setInterpolator(OvershootInterpolator(1.5f))
-                                    .start()
-                            }
-                        }
-                        false
-                    }
+                    // 不要在 DOWN 上做缩放按压：课程格在 VerticalScrollView 里，
+                    // 手指按下准备上下滚动时格子会先缩再回弹，纵向滑动会变得「粘手」。
+                    // 按压反馈只保留点击成功后的 Motion.pulse（上面 onClick 里），
+                    // 不影响滚动手感，也保留了「点到了」的 Q 弹确认。
                 }
 
                 // 课程名恒显示；教室/教师按「课表外观 → 课程内容」的开关取舍，空值本来就跳过

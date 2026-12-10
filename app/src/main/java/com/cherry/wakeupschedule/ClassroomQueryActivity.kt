@@ -978,7 +978,7 @@ class ClassroomQueryActivity : BaseActivity() {
         /** 每页条数：教务单页上限 100 */
         const val PAGE_SIZE = 100
 
-        /** 最多加载条数：空闲教室可能上千间，NestedScrollView + RecyclerView 全量渲染会卡，超过后引导用教学楼筛选 */
+        /** 最多加载条数：空闲教室可能上千间，滚动容器 + RecyclerView 全量渲染会卡，超过后引导用教学楼筛选 */
         const val MAX_LOADED_ROOMS = 300
 
         const val DAY_MILLIS = 24 * 60 * 60 * 1000L

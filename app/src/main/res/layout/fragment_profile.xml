@@ -22,12 +22,14 @@
             android:textColor="?attr/colorPrimary" />
     </FrameLayout>
 
-    <ScrollView
+    <!-- QuickTapScrollView：惯性/边缘回弹没停时点按也能直接进二级页，不必等页面停稳 -->
+    <com.cherry.wakeupschedule.ui.widget.QuickTapScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
         android:scrollbars="none"
+        android:overScrollMode="never"
         android:paddingBottom="24dp">
 
         <LinearLayout
@@ -619,6 +621,6 @@
 
         </LinearLayout>
 
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.QuickTapScrollView>
 
 </LinearLayout>

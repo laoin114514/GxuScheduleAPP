@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.widget.ScrollView
 import kotlin.math.abs
 
 /**
@@ -17,12 +16,16 @@ import kotlin.math.abs
  *
  * 注意：不能在下 ACTION_DOWN 时就 block，否则 RecyclerView 的 onInterceptTouchEvent
  * 永远收不到 DOWN，后续放行也失效，导致横滑完全不可用。
+ *
+ * 手感（2026-12）：惯性滚动没停时第一次点按会被系统 ScrollView 吞掉（只用来刹停）。
+ * 基类 [QuickTapScrollView] 已在 DOWN 分发给子 View 之前用公开 API 停掉 fling，
+ * 让翻完周/滑到底后点课程格立即生效；这里只额外处理 ViewPager2 的横向冲突。
  */
 class VerticalScrollView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : ScrollView(context, attrs, defStyleAttr) {
+) : QuickTapScrollView(context, attrs, defStyleAttr) {
 
     private var startX = 0f
     private var startY = 0f
@@ -59,4 +62,5 @@ class VerticalScrollView @JvmOverloads constructor(
         }
         return super.onInterceptTouchEvent(ev)
     }
+
 }

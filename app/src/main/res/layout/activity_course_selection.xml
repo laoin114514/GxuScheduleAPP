@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 选课核对页（只读）：学期选择 + 查询 / 汇总卡（已选门数、学分确认状态、未出成绩）/ 课程列表。
-     结构与 activity_exam_schedule.xml 一致：工具栏 + NestedScrollView + 列表与状态层叠放。 -->
+     结构与 activity_exam_schedule.xml 一致：工具栏 + QuickTapScrollView + 列表与状态层叠放。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -17,12 +17,13 @@
         app:navigationIcon="@drawable/ic_arrow_back"
         app:navigationIconTint="?attr/colorOnSurfaceVariant" />
 
-    <androidx.core.widget.NestedScrollView
+    <com.cherry.wakeupschedule.ui.widget.QuickTapScrollView
         android:id="@+id/scroll_content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:overScrollMode="never">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -345,6 +346,6 @@
             </FrameLayout>
 
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+    </com.cherry.wakeupschedule.ui.widget.QuickTapScrollView>
 
 </LinearLayout>
