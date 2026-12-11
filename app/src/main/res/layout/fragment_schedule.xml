@@ -129,13 +129,13 @@
                     android:layout_height="0dp"
                     android:layout_weight="1">
 
-                    <androidx.recyclerview.widget.RecyclerView
+                    <com.cherry.wakeupschedule.ui.widget.BouncyRecyclerView
                         android:id="@+id/rv_course_overview"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:paddingBottom="16dp"
                         android:clipToPadding="false"
-                        android:overScrollMode="never"
+                        android:overScrollMode="always"
                         android:scrollbars="none" />
 
                     <!-- 空状态：与周课表的「暂无课程」保持同一套视觉 -->

@@ -1091,7 +1091,6 @@ class WeekPagerAdapter(
                     0,
                     1f
                 )
-                overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
                 isFillViewport = true
                 addView(scrollContent)

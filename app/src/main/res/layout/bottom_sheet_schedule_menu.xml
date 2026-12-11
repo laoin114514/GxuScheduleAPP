@@ -95,11 +95,11 @@
         app:drawableTint="?attr/colorOnErrorContainer" />
 
     <!-- 滚动区：周次 / 学期 / 外观；右侧常驻细滚动条提示「下面还有」 -->
-    <androidx.core.widget.NestedScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/scroll_menu"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:overScrollMode="never"
+        android:overScrollMode="always"
         android:scrollbarStyle="insideInset"
         android:scrollbarSize="3dp"
         android:scrollbarThumbVertical="?attr/colorOutlineVariant"
@@ -277,6 +277,6 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

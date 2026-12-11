@@ -18,13 +18,13 @@
         android:alpha="0.4" />
 
     <!-- 内容（超高时内部滚动，高度由代码限制） -->
-    <ScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/scroll_detail"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:clipToPadding="false"
         android:scrollbars="none"
-        android:overScrollMode="never">
+        android:overScrollMode="always">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -517,5 +517,5 @@
             </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 </LinearLayout>

@@ -11,7 +11,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.cherry.wakeupschedule.R
@@ -66,9 +65,8 @@ class SemesterExpandPicker(
         setPadding(dp(8), dp(8), dp(8), dp(8))
     }
 
-    private val optionsScroll = ScrollView(context).apply {
+    private val optionsScroll = com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView(context).apply {
         isVerticalScrollBarEnabled = false
-        overScrollMode = View.OVER_SCROLL_NEVER
         layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         )

@@ -22,14 +22,14 @@
             android:textColor="?attr/colorPrimary" />
     </FrameLayout>
 
-    <!-- 关闭端点回弹：短页面每次滑到底都会触发边缘拉伸，拉伸动画期间第一次点按会被系统吞掉 -->
-    <ScrollView
+    <!-- 端点回弹：拖到边界继续跟手拉开、松手弹回；按下时结束回弹动画，回弹期间点击也生效 -->
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
         android:scrollbars="none"
-        android:overScrollMode="never"
+        android:overScrollMode="always"
         android:paddingBottom="24dp">
 
         <LinearLayout
@@ -621,6 +621,6 @@
 
         </LinearLayout>
 
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

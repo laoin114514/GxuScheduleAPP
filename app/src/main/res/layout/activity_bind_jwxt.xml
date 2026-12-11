@@ -18,12 +18,12 @@
         app:titleCentered="true"
         app:titleTextAppearance="@style/AppToolbarTitle" />
 
-    <ScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:fillViewport="true"
-        android:overScrollMode="never">
+        android:overScrollMode="always">
 
         <LinearLayout
             android:id="@+id/ll_bind_content"
@@ -231,6 +231,6 @@
                     android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </LinearLayout>
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

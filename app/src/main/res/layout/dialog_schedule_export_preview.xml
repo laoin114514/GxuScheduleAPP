@@ -53,12 +53,12 @@
         android:textSize="@dimen/text_caption" />
 
     <!-- 预览区：长图按宽度等比缩放，超出部分上下滑动查看 -->
-    <ScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:fillViewport="false"
-        android:overScrollMode="never"
+        android:overScrollMode="always"
         android:paddingHorizontal="16dp"
         android:scrollbars="none">
 
@@ -79,7 +79,7 @@
                 android:contentDescription="@string/export_preview_image_desc"
                 android:scaleType="fitCenter" />
         </com.google.android.material.card.MaterialCardView>
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
     <!-- 操作区：保存到相册（主操作）/ 分享（先只提供入口） -->
     <LinearLayout
