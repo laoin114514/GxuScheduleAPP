@@ -7,7 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.ui.feedback.AppToast
-import android.widget.ScrollView
+import androidx.core.widget.NestedScrollView
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -178,7 +178,7 @@ class ProfileFragment : Fragment() {
         val scrollView = (root as? ViewGroup)?.let { parent ->
             (0 until parent.childCount)
                 .mapNotNull { parent.getChildAt(it) }
-                .filterIsInstance<ScrollView>()
+                .filterIsInstance<NestedScrollView>()
                 .firstOrNull()
         } ?: return emptyList()
         val column = scrollView.getChildAt(0) as? ViewGroup ?: return emptyList()

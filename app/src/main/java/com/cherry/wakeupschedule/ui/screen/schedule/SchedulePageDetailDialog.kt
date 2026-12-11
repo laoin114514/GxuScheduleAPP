@@ -17,7 +17,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import androidx.core.widget.NestedScrollView
 import android.widget.TextView
 import com.cherry.wakeupschedule.ui.feedback.AppToast
 import androidx.core.content.ContextCompat
@@ -221,7 +221,7 @@ object SchedulePageDetailDialog {
         var detailRows: List<View> = emptyList()
         try {
             val display = context.resources.displayMetrics
-            val scroll = sheetView.findViewById<ScrollView>(R.id.scroll_detail)
+            val scroll = sheetView.findViewById<NestedScrollView>(R.id.scroll_detail)
             val inner = scroll.getChildAt(0) as? LinearLayout
             if (inner != null) {
                 detailRows = (0 until inner.childCount)

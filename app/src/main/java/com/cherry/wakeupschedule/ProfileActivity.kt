@@ -5,7 +5,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import androidx.core.widget.NestedScrollView
 import android.widget.TextView
 import androidx.core.view.WindowCompat
 import com.cherry.wakeupschedule.service.JwxtAccountManager
@@ -17,7 +17,7 @@ import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 
 class ProfileActivity : BaseActivity() {
 
-    private lateinit var scrollProfile: ScrollView
+    private lateinit var scrollProfile: NestedScrollView
     private lateinit var layoutProfile: LinearLayout
     private lateinit var tvError: TextView
 

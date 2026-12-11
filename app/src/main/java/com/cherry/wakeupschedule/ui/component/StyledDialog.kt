@@ -11,7 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import androidx.core.widget.NestedScrollView
 import android.widget.TextView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.feedback.AppToast
@@ -172,7 +172,7 @@ class StyledDialog private constructor(
     private fun setupItems() {
         if (config.items.isNullOrEmpty()) return
 
-        val svItems = findViewById<ScrollView>(R.id.sv_items)
+        val svItems = findViewById<NestedScrollView>(R.id.sv_items)
         val llItems = findViewById<LinearLayout>(R.id.ll_items)
         svItems.visibility = View.VISIBLE
 
