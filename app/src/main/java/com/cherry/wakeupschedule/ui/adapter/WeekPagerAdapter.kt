@@ -144,6 +144,8 @@ class WeekPagerAdapter(
         if (!Motion.enabled()) return
         if (position in entrancePlayedWeeks) {
             entranceArmedWeeks.remove(position)
+            // 兜底：已播过的页被复用/重绑后若残留入场中间态，直接落终态
+            findViewHolder(pager, position)?.showCourseCardsFinal()
             return
         }
         if (position !in entranceArmedWeeks && position !in entrancePendingWeeks) return
@@ -211,6 +213,9 @@ class WeekPagerAdapter(
             if (pending || armed) {
                 entrancePlayedWeeks.add(position)
                 holder.playCourseEntrance()
+            } else {
+                // 兜底：该页可能在上一次 bind 时被预隐藏（armed）后状态被清掉，当前页必须是终态
+                holder.showCourseCardsFinal()
             }
             return
         }
@@ -221,6 +226,9 @@ class WeekPagerAdapter(
         ) {
             entranceArmedWeeks.add(position)
             holder.suppressCourseCards()
+        } else {
+            // 兜底：非当前页且不参与预隐藏时，确保课程格子是终态（防止复用残留 alpha=0）
+            holder.showCourseCardsFinal()
         }
     }
 
@@ -328,6 +336,18 @@ class WeekPagerAdapter(
             cellHeightPx = (cellHeightDp * density).roundToInt()
         )
         return holder.itemView
+    }
+
+    /** 页面被 ViewPager2 回收复用：先落终态，避免入场/预隐藏的 alpha=0 残留到下一次使用 */
+    override fun onViewRecycled(holder: WeekViewHolder) {
+        super.onViewRecycled(holder)
+        holder.showCourseCardsFinal()
+    }
+
+    /** 页面移出窗口（含进缓存）时也落终态：缓存视图可能不再走 bind 就被复用，残留 alpha=0 会变成空白格子 */
+    override fun onViewDetachedFromWindow(holder: WeekViewHolder) {
+        super.onViewDetachedFromWindow(holder)
+        holder.showCourseCardsFinal()
     }
 
     /** 只有日期栏上下文变化时走这条轻量分支，避免整页重建课程卡片 */

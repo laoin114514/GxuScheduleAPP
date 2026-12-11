@@ -42,6 +42,8 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
      */
     fun playEntrance(recyclerView: RecyclerView) {
         if (!Motion.enabled()) return
+        // 入场动画被列表回收流程取消时，缓存视图重新挂载可能残留 alpha=0/位移，挂守卫兜底
+        Motion.guardEntranceRecycling(recyclerView)
         recyclerView.post {
             if (!recyclerView.isAttachedToWindow) return@post
             var cardIndex = 0

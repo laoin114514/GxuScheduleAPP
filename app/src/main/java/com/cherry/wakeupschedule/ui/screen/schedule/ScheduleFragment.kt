@@ -114,6 +114,9 @@ class ScheduleFragment : Fragment() {
     /** 总课表列表的错峰入场是否已播（B4；课程数据变化后重置） */
     private var overviewEntrancePlayed = false
 
+    /** 总课表错峰入场是否还在「逐项淡入」窗口内（用户一滚动就强制落终态，避免滑动中看到缺项） */
+    private var overviewEntranceRunning = false
+
     // ── 顶部日期 / 周次文字的淡出→换字→淡入过渡（B5）────────────────
 
     /** 文字过渡专用 Handler（与倒计时 Handler 分开，避免互相 removeCallbacks） */
@@ -386,6 +389,14 @@ class ScheduleFragment : Fragment() {
         tvOverviewEmpty = view.findViewById(R.id.tv_overview_empty)
         rvCourseOverview.layoutManager = LinearLayoutManager(requireContext())
         rvCourseOverview.adapter = overviewAdapter
+        // 入场错峰期间用户一滚动就强制落终态：滑动中的列表不应出现「某些卡片还没淡入」的缺项感
+        rvCourseOverview.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy == 0 || !overviewEntranceRunning) return
+                overviewEntranceRunning = false
+                Motion.finalizeRecyclerEntrance(recyclerView)
+            }
+        })
         buildOverviewFilterChips()
 
         btnRefresh.setOnClickListener {
@@ -606,7 +617,10 @@ class ScheduleFragment : Fragment() {
     private fun playOverviewEntranceOnce() {
         if (overviewEntrancePlayed || !Motion.enabled()) return
         overviewEntrancePlayed = true
+        overviewEntranceRunning = true
         rvCourseOverview.doOnNextLayout { Motion.staggerRecycler(rvCourseOverview, fromY = 6f) }
+        // 兜底：错峰窗口结束后关闭标记，之后的滚动不再重复复位
+        rvCourseOverview.postDelayed({ overviewEntranceRunning = false }, 900L)
     }
 
     /**

@@ -80,6 +80,8 @@ class CourseOverviewAdapter : RecyclerView.Adapter<CourseOverviewAdapter.GroupVi
         }
 
         fun bind(group: CourseOverviewGroup, courseColors: IntArray) {
+            // 列表复用兜底：入场动画若被 RecyclerView 回收流程 cancel，itemView 可能停在 alpha=0/位移上
+            Motion.resetEntranceState(itemView)
             val ctx = itemView.context
 
             avatar.text = group.name.trim().take(1).ifEmpty { "课" }

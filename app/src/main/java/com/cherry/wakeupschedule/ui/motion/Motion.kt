@@ -129,6 +129,70 @@ object Motion {
         view.scaleY = 1f
     }
 
+    /**
+     * 把 View 的入场动画状态立即复位（alpha / 位移 / 缩放）。
+     *
+     * RecyclerView 在布局中回收子 View 时会调用 `ItemAnimator.endAnimation()` → `view.animate().cancel()`，
+     * 入场动画（尤其带错峰 startDelay 的项）如果还没跑完就会被取消，`alpha` 停在 0。子 View 之后
+     * 再被复用/从缓存重新挂载时，如果没走 onBindViewHolder 就没有机会复位，列表里就会出现
+     * 「一张空白卡片占着位置」的缺项。列表项 bind 与重新挂载时都应调用本方法兜底。
+     */
+    fun resetEntranceState(view: View) {
+        view.animate().cancel()
+        view.alpha = 1f
+        view.translationX = 0f
+        view.translationY = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
+    }
+
+    /** 已安装「入场状态守卫」的 RecyclerView（弱引用，列表销毁后可回收） */
+    private val entranceGuardedRecyclers =
+        java.util.WeakHashMap<RecyclerView, RecyclerView.OnChildAttachStateChangeListener>()
+
+    /**
+     * 给 RecyclerView 安装入场状态守卫：子项重新挂载到窗口时，如果 alpha/位移/缩放还停在入场
+     * 中间态（RecyclerView 回收流程取消动画后的残留），立即复位到终态。
+     *
+     * 解决「滚动/切换后列表里偶尔缺一项」（缓存视图重新挂载不走 onBindViewHolder 的场景）。
+     * 注意：仅用于「子项只有入场动画」的 RecyclerView；ViewPager2 内部那种对子项 alpha 有
+     * 常驻语义（翻页景深）的列表不要安装。
+     */
+    fun guardEntranceRecycling(recyclerView: RecyclerView) {
+        if (entranceGuardedRecyclers.containsKey(recyclerView)) return
+        val guard = object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) {
+                if (view.alpha < 1f || view.translationX != 0f || view.translationY != 0f ||
+                    view.scaleX != 1f || view.scaleY != 1f
+                ) {
+                    resetEntranceState(view)
+                }
+            }
+
+            override fun onChildViewDetachedFromWindow(view: View) {
+                // 子项离开窗口时立即落终态：它可能进缓存后不再走 bind 就被复用，
+                // 否则入场动画残留的 alpha=0 会跟着复用回到列表里，形成「空白缺项」
+                if (view.alpha < 1f || view.translationX != 0f || view.translationY != 0f ||
+                    view.scaleX != 1f || view.scaleY != 1f
+                ) {
+                    resetEntranceState(view)
+                }
+            }
+        }
+        recyclerView.addOnChildAttachStateChangeListener(guard)
+        entranceGuardedRecyclers[recyclerView] = guard
+    }
+
+    /** 把 RecyclerView 当前已挂载子项的入场动画直接落终态（用户开始滚动 / 数据重建时调用） */
+    fun finalizeRecyclerEntrance(recyclerView: RecyclerView) {
+        for (index in 0 until recyclerView.childCount) {
+            val child = recyclerView.getChildAt(index) ?: continue
+            if (child.alpha < 1f || child.translationY != 0f || child.scaleX != 1f || child.scaleY != 1f) {
+                resetEntranceState(child)
+            }
+        }
+    }
+
     // ── 入场 ────────────────────────────────────────────────────
 
     /**
@@ -198,7 +262,8 @@ object Motion {
         fromScale: Float = 1f,
         alphaOnly: Boolean = false
     ) {
-        views.filterNotNull().forEachIndexed { index, view ->
+        val targets = views.filterNotNull()
+        targets.forEachIndexed { index, view ->
             val delay = index.coerceAtMost(STAGGER_MAX_ITEMS) * step
             enter(
                 view,
@@ -208,6 +273,20 @@ object Motion {
                 fromScale = fromScale,
                 alphaOnly = alphaOnly
             )
+        }
+        // 兜底：错峰窗口结束后把仍停在中间态的 View 强制复位。
+        // 列表/页面在入场途中被重建、重新渲染或取消动画时，否则会留下 alpha=0 的「空白项」。
+        if (targets.isNotEmpty()) {
+            val settleAt = duration + STAGGER_MAX_ITEMS * step + 80L
+            targets[0].postDelayed({
+                targets.forEach { view ->
+                    if (view.alpha < 1f || view.translationY != 0f ||
+                        view.scaleX != 1f || view.scaleY != 1f
+                    ) {
+                        resetEntranceState(view)
+                    }
+                }
+            }, settleAt)
         }
     }
 
@@ -228,6 +307,7 @@ object Motion {
         if (!enabled()) return
         recyclerView.post {
             if (!recyclerView.isAttachedToWindow) return@post
+            guardEntranceRecycling(recyclerView)
             val visible = recyclerView.childCount
             for (index in 0 until visible) {
                 val child = recyclerView.getChildAt(index) ?: continue
@@ -242,6 +322,13 @@ object Motion {
                     alphaOnly = fromY == 0f && fromScale == 1f
                 )
             }
+            // 兜底：错峰入场窗口结束后，把仍停在中间态（alpha<1）的已挂载子项强制复位，
+            // 避免 RecyclerView 回收/重新布局把某一项的 alpha 取消在 0 后一直保持透明。
+            val settleAt = duration + STAGGER_MAX_ITEMS * step + 80L
+            recyclerView.postDelayed({
+                if (!recyclerView.isAttachedToWindow) return@postDelayed
+                finalizeRecyclerEntrance(recyclerView)
+            }, settleAt)
         }
     }
 
