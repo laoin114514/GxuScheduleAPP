@@ -22,8 +22,8 @@
             android:textColor="?attr/colorPrimary" />
     </FrameLayout>
 
-    <!-- QuickTapScrollView：惯性/边缘回弹没停时点按也能直接进二级页，不必等页面停稳 -->
-    <com.cherry.wakeupschedule.ui.widget.QuickTapScrollView
+    <!-- 关闭端点回弹：短页面每次滑到底都会触发边缘拉伸，拉伸动画期间第一次点按会被系统吞掉 -->
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -621,6 +621,6 @@
 
         </LinearLayout>
 
-    </com.cherry.wakeupschedule.ui.widget.QuickTapScrollView>
+    </ScrollView>
 
 </LinearLayout>

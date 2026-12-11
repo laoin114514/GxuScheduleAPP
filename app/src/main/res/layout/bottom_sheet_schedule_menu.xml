@@ -95,7 +95,7 @@
         app:drawableTint="?attr/colorOnErrorContainer" />
 
     <!-- 滚动区：周次 / 学期 / 外观；右侧常驻细滚动条提示「下面还有」 -->
-    <com.cherry.wakeupschedule.ui.widget.QuickTapScrollView
+    <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll_menu"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -277,6 +277,6 @@
 
         </LinearLayout>
 
-    </com.cherry.wakeupschedule.ui.widget.QuickTapScrollView>
+    </androidx.core.widget.NestedScrollView>
 
 </LinearLayout>

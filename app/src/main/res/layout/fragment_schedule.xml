@@ -129,7 +129,7 @@
                     android:layout_height="0dp"
                     android:layout_weight="1">
 
-                    <com.cherry.wakeupschedule.ui.widget.QuickTapRecyclerView
+                    <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/rv_course_overview"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"

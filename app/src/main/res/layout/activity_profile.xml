@@ -19,7 +19,7 @@
         app:titleCentered="true"
         app:titleTextAppearance="@style/AppToolbarTitle" />
 
-    <com.cherry.wakeupschedule.ui.widget.QuickTapScrollView
+    <ScrollView
         android:id="@+id/scroll_profile"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -34,7 +34,7 @@
             android:orientation="vertical"
             android:padding="24dp" />
 
-    </com.cherry.wakeupschedule.ui.widget.QuickTapScrollView>
+    </ScrollView>
 
     <TextView
         android:id="@+id/tv_error"

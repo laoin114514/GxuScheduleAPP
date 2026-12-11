@@ -17,7 +17,7 @@
         app:navigationIconTint="?attr/colorOnSurfaceVariant" />
 
     <!-- Scroll content -->
-    <com.cherry.wakeupschedule.ui.widget.QuickTapScrollView
+    <androidx.core.widget.NestedScrollView
         android:id="@+id/nested_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -124,6 +124,6 @@
 
         </LinearLayout>
 
-    </com.cherry.wakeupschedule.ui.widget.QuickTapScrollView>
+    </androidx.core.widget.NestedScrollView>
 
 </LinearLayout>

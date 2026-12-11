@@ -18,7 +18,7 @@
         app:titleCentered="true"
         app:titleTextAppearance="@style/AppToolbarTitle" />
 
-    <com.cherry.wakeupschedule.ui.widget.QuickTapScrollView
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -231,6 +231,6 @@
                     android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </LinearLayout>
-    </com.cherry.wakeupschedule.ui.widget.QuickTapScrollView>
+    </ScrollView>
 
 </LinearLayout>
