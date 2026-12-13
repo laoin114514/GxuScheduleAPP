@@ -60,7 +60,11 @@ data class M3ColorPalette(
         get() = if (isDark) mix(surface, 0xFFFFFFFF.toInt(), 0.12f)
         else mix(surface, outlineVariant, 0.16f)
 
-    /** 同一色号在课表、总览、详情和主题预览中共享纸面与墨色，避免白字叠在亮色上。 */
+    /** 周课表用原始课程色叠在渐变上，保留底色和今日高亮。 */
+    fun scheduleBlock(color: Int): Int =
+        ColorUtils.setAlphaComponent(color, if (isDark) 191 else 128)
+
+    /** 总览与详情中的头像和标签使用不透明底色。 */
     fun courseSurface(color: Int): Int =
         mix(surface, color, if (isDark) 0.29f else 0.23f)
 

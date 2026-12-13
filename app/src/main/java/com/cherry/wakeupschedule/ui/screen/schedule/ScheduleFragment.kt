@@ -212,12 +212,13 @@ class ScheduleFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        PageBackground.apply(view)
+        val palette = ThemeManager.currentPalette(requireContext())
+        view.background = PageBackground.scheduleGradient(palette)
         // 加载遮罩背景必须由代码设置：布局里写 @color/状态色列表 在 API<=29 深色模式下
         // 会因 res/color-night-*/ 路径被当普通 Drawable 解析而 inflate 崩溃（见
         // ColorStateListAsDrawableTest）。颜色取页面渐变底端色，换配色/深浅色都跟着变。
         view.findViewById<View>(R.id.overlay_loading)?.background =
-            ColorDrawable(PageBackground.bottomColor(requireContext()))
+            ColorDrawable(PageBackground.scheduleBottom(palette))
         settingsManager = SettingsManager(requireContext())
         courseViewModel = ViewModelProvider(requireActivity())[CourseViewModel::class.java]
 

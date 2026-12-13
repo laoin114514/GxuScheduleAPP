@@ -4,7 +4,6 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="6dp"
     android:paddingVertical="4dp"
-    android:background="?attr/colorSurfaceContainerLowest"
     android:gravity="center_vertical"
     android:orientation="horizontal">
 

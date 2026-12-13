@@ -24,7 +24,7 @@ import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.M3ColorPalette
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
-import com.cherry.wakeupschedule.ui.widget.GridBackgroundView
+import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
@@ -325,18 +325,14 @@ class AppearanceActivity : BaseActivity() {
 
     /**
      * 在容器内程序化绘制一张迷你课表预览。
-     * 背景为 surface→surfaceContainer 渐变，叠加虚线网格、周几表头与课程色块。
+     * 使用与周课表相同的渐变和课程色块。
      */
     private fun buildPreview(container: FrameLayout, palette: M3ColorPalette) {
         container.removeAllViews()
         val density = resources.displayMetrics.density
         val dp = { v: Int -> (v * density).toInt() }
 
-        // 背景：surface → surfaceContainer 渐变，带圆角（与卡片圆角呼应，配合 clipToOutline 裁剪子 View）
-        container.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(palette.surface, palette.surfaceContainer)
-        ).apply {
+        container.background = PageBackground.scheduleGradient(palette).apply {
             cornerRadius = dp(10).toFloat()
         }
 
@@ -406,13 +402,13 @@ class AppearanceActivity : BaseActivity() {
                 val color = courseColors[(day * 2 + i) % courseColors.size]
                 val bg = GradientDrawable().apply {
                     cornerRadius = dp(4).toFloat()
-                    setColor(palette.courseSurface(color))
+                    setColor(palette.scheduleBlock(color))
                 }
                 column.addView(TextView(this).apply {
                     text = name
                     setTextSizeRes(R.dimen.text_micro)
                     gravity = Gravity.CENTER
-                    setTextColor(palette.courseText(color))
+                    setTextColor(Color.WHITE)
                     typeface = Typeface.DEFAULT_BOLD
                     background = bg
                     layoutParams = LinearLayout.LayoutParams(
@@ -435,15 +431,6 @@ class AppearanceActivity : BaseActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        // 虚线网格叠加层
-        val gridView = GridBackgroundView(this).apply {
-            rowCount = 2
-            columnCount = 7
-            gridColor = if (palette.isDark) 0x33FFFFFF else 0x22000000
-        }
-        container.addView(gridView, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
         container.addView(root, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))

@@ -19,6 +19,7 @@ import com.cherry.wakeupschedule.service.JwxtAuthManager
 import com.cherry.wakeupschedule.service.JwxtSessionHealthStore
 import com.cherry.wakeupschedule.service.SettingsManager
 import com.cherry.wakeupschedule.service.UpdateService
+import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.viewmodel.CourseViewModel
 
@@ -109,16 +110,21 @@ class MainActivity : BaseActivity() {
                 })
             }
         }
+        val palette = ThemeManager.currentPalette(this)
         navController.addOnDestinationChangedListener { _, destination, _ ->
             binding.bottomNav.select(destination.id)
+            // 系统栏区域与当前页衔接，切出课表时恢复工具页和个人页的浅底。
+            if (destination.id == R.id.nav_schedule) {
+                binding.root.background = PageBackground.scheduleGradient(palette)
+                binding.bottomNav.setBackgroundColor(PageBackground.scheduleBottom(palette))
+            } else {
+                PageBackground.apply(binding.root)
+                binding.bottomNav.setBackgroundColor(palette.surfaceContainerLowest)
+            }
         }
         // 主题切换等场景会重建 Activity，NavController 恢复的目的地不一定是首页签，
         // 必须以当前目的地为准（首启动时 currentDestination 为空，回落到课表）
         binding.bottomNav.select(navController.currentDestination?.id ?: R.id.nav_schedule)
-
-        // 页面与导航分层，手势条与导航共用一块底色。
-        binding.bottomNav.background =
-            android.graphics.drawable.ColorDrawable(ThemeManager.currentPalette(this).surfaceContainerLowest)
 
         // 角标外观随模式回灌（切换动作由上面的「课表」页签点击触发）
         courseViewModel.overviewMode.observe(this) { binding.bottomNav.setScheduleOverview(it) }

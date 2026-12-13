@@ -2,6 +2,7 @@ package com.cherry.wakeupschedule.ui.adapter
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.text.style.RelativeSizeSpan
@@ -29,7 +30,6 @@ import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.screen.schedule.SchedulePageDetailDialog
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
-import com.cherry.wakeupschedule.ui.widget.GridBackgroundView
 import com.cherry.wakeupschedule.ui.widget.OverlapBadgeView
 import com.cherry.wakeupschedule.ui.widget.VerticalScrollView
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
@@ -272,9 +272,7 @@ class WeekPagerAdapter(
         // ── 缓存的 view 引用 ──
         private val dateHeader: ViewGroup
         private val scrollView: VerticalScrollView
-        private val gridBg: GridBackgroundView
         private val timeAxis: LinearLayout
-        private val contentArea: FrameLayout
         private val courseContainer: FrameLayout
         private var emptyView: View? = null
         private val bottomSpacer: View
@@ -326,9 +324,7 @@ class WeekPagerAdapter(
             val contentLayout = scrollContent.getChildAt(0) as LinearLayout
             bottomSpacer = scrollContent.getChildAt(1)
             timeAxis = contentLayout.getChildAt(0) as LinearLayout
-            contentArea = contentLayout.getChildAt(1) as FrameLayout
-            gridBg = contentArea.getChildAt(0) as GridBackgroundView
-            courseContainer = contentArea.getChildAt(1) as FrameLayout
+            courseContainer = contentLayout.getChildAt(1) as FrameLayout
 
             dateViews = arrayOf(
                 R.id.tv_date_1, R.id.tv_date_2, R.id.tv_date_3,
@@ -500,14 +496,8 @@ class WeekPagerAdapter(
             // 按 dp × 当前密度换算：与「字体大小」档位（改写 densityDpi）保持一致，格子与文字同步缩放
             val cellHeight = (cellHeightDp * density).roundToInt()
 
-            // ── 网格背景 + 时间轴（只构建一次，或节点数/格子高度变化时重建） ──
+            // ── 时间轴（只构建一次，或节点数/格子高度变化时重建） ──
             if (!axisBuilt || builtNodes != maxNodes || builtCellHeight != cellHeight) {
-                gridBg.rowCount = maxNodes
-                gridBg.columnCount = 1 // 只提供水平节次引导线
-                gridBg.gridColor = ColorUtils.setAlphaComponent(
-                    themeColor(com.google.android.material.R.attr.colorOnSurface), 20
-                )
-
                 timeAxis.removeAllViews()
                 val slots = timeTable.getTimeSlots()
                 for (node in 1..maxNodes) {
@@ -554,8 +544,7 @@ class WeekPagerAdapter(
                 val primary = sorted[0]
 
                 val ci = if (primary.color > 0) (primary.color - 1) % colors.size else 0
-                val bgColor = palette.courseSurface(colors[ci])
-                val textColor = palette.courseText(colors[ci])
+                val bgColor = palette.scheduleBlock(colors[ci])
                 val strokeColor = if (borderFollowCourse) colors[ci] else borderColor
 
                 val rowStart = (primary.startTime - 1).coerceIn(0, maxNodes - 1)
@@ -571,7 +560,7 @@ class WeekPagerAdapter(
                 val cardBg = GradientDrawable().apply {
                     setColor(bgColor)
                     cornerRadius = 10 * density
-                    setStroke(density.roundToInt(), strokeColor)
+                    setStroke((2 * density).toInt(), strokeColor)
                 }
 
                 val card = FrameLayout(ctx).apply {
@@ -579,7 +568,7 @@ class WeekPagerAdapter(
                         setMargins(leftMargin, topMargin, 0, 0)
                     }
                     background = RippleDrawable(
-                        ColorStateList.valueOf(ColorUtils.setAlphaComponent(textColor, 38)), cardBg, null
+                        ColorStateList.valueOf(ColorUtils.setAlphaComponent(Color.WHITE, 38)), cardBg, null
                     )
                     setOnClickListener { v ->
                         // 入场还没播完就被点击：先落到终态，避免 pulse 取消入场动画后
@@ -621,7 +610,8 @@ class WeekPagerAdapter(
                     includeFontPadding = false
                     setTextSizeRes(if (cardW >= 51 * density) R.dimen.text_course else R.dimen.text_label)
                     ellipsize = TextUtils.TruncateAt.END
-                    setTextColor(textColor)
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(density, 0f, 0.5f * density, 0x55000000)
                     gravity = Gravity.CENTER
                     // 本周调课：顶部让出角标高度，课程名（及教室/教师行）从角标下方开始，避免被压住。
                     // 卡片足够高时底部补同样 14dp，让文字块仍以卡片中心居中、与同排普通卡基线齐平；
@@ -722,7 +712,7 @@ class WeekPagerAdapter(
          *
          * - 滚动容器：height=0 + weight=1（撑满剩余空间）→ wrap_content
          * - 右侧内容区：MATCH_PARENT（跟随滚动容器高度）→ 固定为「节次数 × 格子高度」，
-         *   让网格背景、课程容器、「暂无课程」空态在离屏测量时也能拿到完整高度
+         *   让课程容器、「暂无课程」空态在离屏测量时也能拿到完整高度
          * - 底部留白是「屏幕可滚动」的交互补偿，导出图不需要，[bind] 时已传 false
          */
         fun prepareForExport(maxNodes: Int, cellHeightPx: Int) {
@@ -733,7 +723,7 @@ class WeekPagerAdapter(
             emptyView?.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, cellHeightPx * maxNodes
             )
-            contentArea.layoutParams = LinearLayout.LayoutParams(
+            courseContainer.layoutParams = LinearLayout.LayoutParams(
                 0, cellHeightPx * maxNodes, 1f
             )
             itemView.layoutParams = ViewGroup.LayoutParams(
@@ -901,24 +891,8 @@ class WeekPagerAdapter(
          */
         private fun buildPageRoot(context: Context): LinearLayout {
             // 右侧内容区
-            val gridBg = GridBackgroundView(context).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            }
-
             val courseContainer = FrameLayout(context).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            }
-
-            val contentArea = FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                addView(gridBg)
-                addView(courseContainer)
             }
 
             val timeAxis = LinearLayout(context).apply {
@@ -936,7 +910,7 @@ class WeekPagerAdapter(
                 )
                 orientation = LinearLayout.HORIZONTAL
                 addView(timeAxis)
-                addView(contentArea)
+                addView(courseContainer)
             }
 
             // 底部留白（写死常开）：网格之下追加一段空白（bind 里始终生效），

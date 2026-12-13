@@ -1,6 +1,5 @@
 package com.cherry.wakeupschedule.ui.theme
 
-import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import androidx.core.graphics.ColorUtils
@@ -8,34 +7,36 @@ import androidx.core.graphics.ColorUtils
 /** 浅色纸面与深色夜底共用当前调色板，顶部带少量主题色，向下收成中性底色。 */
 object PageBackground {
 
-    fun topColor(context: Context): Int {
-        val palette = ThemeManager.currentPalette(context)
-        palette.pageTop?.let { return it }
-        return if (palette.isDark) {
-            ColorUtils.blendARGB(palette.surface, palette.primary, 0.065f)
-        } else {
-            ColorUtils.blendARGB(palette.surface, palette.primary, 0.125f)
-        }
-    }
-
-    /** 渐变底端色 */
-    fun bottomColor(context: Context): Int {
-        val palette = ThemeManager.currentPalette(context)
-        palette.pageBottom?.let { return it }
-        return if (palette.isDark) {
+    fun apply(root: View) {
+        val palette = ThemeManager.currentPalette(root.context)
+        val top = palette.pageTop ?: ColorUtils.blendARGB(
+            palette.surface, palette.primary, if (palette.isDark) 0.065f else 0.125f
+        )
+        val bottom = palette.pageBottom ?: if (palette.isDark) {
             ColorUtils.blendARGB(palette.surface, 0xFF000000.toInt(), 0.12f)
         } else {
             ColorUtils.blendARGB(palette.surface, palette.primary, 0.045f)
         }
+        root.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(top, bottom, bottom)
+        )
     }
 
-    /** 给页面根布局铺上渐变底（替换布局里的 @drawable/bg_page_gradient） */
-    fun apply(root: View) {
-        root.background = gradient(root.context)
+    /** 课表的半透明课程格与斜向渐变叠色。页面、主题预览和导出使用同一组端点。 */
+    fun scheduleGradient(palette: M3ColorPalette): GradientDrawable {
+        val top = palette.pageTop ?: ColorUtils.blendARGB(
+            palette.surface, palette.primary, if (palette.isDark) 0.10f else 0.26f
+        )
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(top, scheduleBottom(palette))
+        )
     }
 
-    fun gradient(context: Context) = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(topColor(context), bottomColor(context), bottomColor(context))
-    )
+    fun scheduleBottom(palette: M3ColorPalette): Int = palette.pageBottom ?: if (palette.isDark) {
+        ColorUtils.blendARGB(palette.surface, 0xFF000000.toInt(), 0.20f)
+    } else {
+        ColorUtils.blendARGB(palette.surface, palette.primary, 0.14f)
+    }
 }
