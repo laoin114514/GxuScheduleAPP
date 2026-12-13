@@ -13,7 +13,7 @@
     app:cardElevation="0dp"
     app:strokeWidth="@dimen/card_stroke_width"
     app:strokeColor="?attr/colorOutlineVariant"
-    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
+    app:cardBackgroundColor="?attr/appPanelColor">
 
     <LinearLayout
         android:layout_width="match_parent"

@@ -10,10 +10,10 @@ object PageBackground {
     fun apply(root: View) {
         val palette = ThemeManager.currentPalette(root.context)
         val top = palette.pageTop ?: ColorUtils.blendARGB(
-            palette.surface, palette.primary, if (palette.isDark) 0.065f else 0.125f
+            palette.surface, palette.primary, if (palette.isDark) 0.045f else 0.125f
         )
         val bottom = palette.pageBottom ?: if (palette.isDark) {
-            ColorUtils.blendARGB(palette.surface, 0xFF000000.toInt(), 0.12f)
+            ColorUtils.blendARGB(palette.surface, 0xFF000000.toInt(), 0.22f)
         } else {
             ColorUtils.blendARGB(palette.surface, palette.primary, 0.045f)
         }

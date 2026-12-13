@@ -24,6 +24,7 @@
         <item name="colorSurfaceContainer">#1C1B1F</item>
         <item name="colorSurfaceContainerHigh">#262429</item>
         <item name="colorSurfaceContainerLowest">#0B0A0D</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainer</item>
         <item name="colorSurfaceContainerLow">#1D1B21</item>
         <item name="colorSurfaceContainerHighest">#302E33</item>
         <item name="colorOutline">#938F99</item>
@@ -54,6 +55,7 @@
         <item name="colorSurfaceContainer">#1A1C1E</item>
         <item name="colorSurfaceContainerHigh">#242629</item>
         <item name="colorSurfaceContainerLowest">#090B0D</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainer</item>
         <item name="colorSurfaceContainerLow">#1A1C21</item>
         <item name="colorSurfaceContainerHighest">#2D2F33</item>
         <item name="colorOutline">#8D9199</item>
@@ -84,6 +86,7 @@
         <item name="colorSurfaceContainer">#1F2322</item>
         <item name="colorSurfaceContainerHigh">#2A2E2C</item>
         <item name="colorSurfaceContainerLowest">#0E100F</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainer</item>
         <item name="colorSurfaceContainerLow">#222524</item>
         <item name="colorSurfaceContainerHighest">#343736</item>
         <item name="colorOutline">#889390</item>
@@ -115,6 +118,7 @@
         <item name="colorSurfaceContainerHigh">#2A2419</item>
         <!-- 由 M3ColorPalette 派生，与代码逐位一致 -->
         <item name="colorSurfaceContainerLowest">#0D0B06</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainer</item>
         <item name="colorSurfaceContainerLow">#201C15</item>
         <item name="colorSurfaceContainerHighest">#322F29</item>
         <item name="colorOutline">#A0927A</item>
@@ -146,6 +150,7 @@
         <item name="colorSurfaceContainerHigh">#2D2427</item>
         <!-- 由 M3ColorPalette 派生，与代码逐位一致 -->
         <item name="colorSurfaceContainerLowest">#0F0A0C</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainer</item>
         <item name="colorSurfaceContainerLow">#231B1E</item>
         <item name="colorSurfaceContainerHighest">#352E31</item>
         <item name="colorOutline">#9F8C90</item>

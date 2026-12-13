@@ -1,0 +1,4 @@
+<resources>
+    <!-- Keep light cards white and lift dark cards above the page. -->
+    <attr name="appPanelColor" format="color" />
+</resources>

@@ -166,7 +166,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
             radius = dp(ctx, 24).toFloat()
             cardElevation = 0f
             strokeWidth = 0
-            setCardBackgroundColor(attr(ctx, com.google.android.material.R.attr.colorSurfaceContainerLowest))
+            setCardBackgroundColor(attr(ctx, com.cherry.wakeupschedule.R.attr.appPanelColor))
             // 内容在 bind 时按条目数重建
         }
     }
@@ -340,7 +340,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 radius = dp(ctx, 20).toFloat()
                 cardElevation = 0f
                 strokeWidth = 0
-                setCardBackgroundColor(attr(ctx, com.google.android.material.R.attr.colorSurfaceContainerLowest))
+                setCardBackgroundColor(attr(ctx, com.cherry.wakeupschedule.R.attr.appPanelColor))
             }
 
             val iconCircle = FrameLayout(ctx).apply {

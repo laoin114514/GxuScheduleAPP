@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 深色模式危险操作色：饱和亮红，深色背景上醒目且明确是"红"（主题 colorError 深色下偏粉） -->
-    <color name="danger_color">#FF5449</color>
+    <color name="danger_color">#FF9187</color>
 
     <!-- 应用内提示卡语义色：成功（深色下提亮，保证在深色卡面上的对比度） -->
     <color name="success_color">#7ED694</color>
     <!-- 应用内提示卡语义色：警告（深色下提亮琥珀） -->
-    <color name="warn_color">#FFB74D</color>
+    <color name="warn_color">#FFCB83</color>
 
     <!-- 语义色：负向（深色下用亮红，深底上才够醒目） -->
-    <color name="semantic_negative">#FF5449</color>
+    <color name="semantic_negative">#FF9187</color>
     <color name="adjust_tag_bg">#624619</color>
     <color name="adjust_tag_text">#FFE2A5</color>
 </resources>

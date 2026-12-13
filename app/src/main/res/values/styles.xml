@@ -80,7 +80,7 @@
     <!-- 浅色 0dp / 深色 1dp（见 values-night/dimens.xml） -->
     <item name="strokeWidth">@dimen/card_stroke_width</item>
     <item name="strokeColor">?attr/colorOutlineVariant</item>
-    <item name="cardBackgroundColor">?attr/colorSurfaceContainerLowest</item>
+    <item name="cardBackgroundColor">?attr/appPanelColor</item>
 </style>
 
 <!-- 卡片外分组标题（对齐工具页的分组标题） -->
