@@ -4,8 +4,9 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import com.cherry.wakeupschedule.ui.component.SheetWindow
 import android.content.Intent
-import android.graphics.Color
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -74,7 +75,7 @@ object SchedulePageDetailDialog {
         val sheetView = inflater.inflate(R.layout.dialog_course_detail, null)
         val density = context.resources.displayMetrics.density
         // 窗口铺满整屏后，内容要自己避让手势条（否则最后一排「周次」会被压住）
-        com.cherry.wakeupschedule.ui.component.SheetWindow.applyNavigationBarInset(sheetView, context)
+        SheetWindow.applyNavigationBarInset(sheetView, context)
 
         val topRadius = 24 * density
         val sheetBg = GradientDrawable().apply {
@@ -92,13 +93,14 @@ object SchedulePageDetailDialog {
         val courseColor = if (courseColors.isEmpty()) 0
             else courseColors[if (primary.color > 0) (primary.color - 1) % courseColors.size else 0]
 
-        // ── 头部：课程色圆形头像（取课程名首字） ──
+        val palette = ThemeManager.currentPalette(context)
+        // ── 头部：课程色头像（取课程名首字） ──
         sheetView.findViewById<TextView>(R.id.iv_detail_avatar)?.apply {
             text = primary.name.trim().take(1).ifEmpty { "课" }
-            setTextColor(Color.WHITE)
+            setTextColor(palette.courseText(courseColor))
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(courseColor)
+                cornerRadius = 16 * density
+                setColor(palette.courseSurface(courseColor))
             }
         }
 
@@ -111,11 +113,11 @@ object SchedulePageDetailDialog {
             } else {
                 visibility = View.VISIBLE
                 text = category
-                setTextColor(courseColor)
+                setTextColor(palette.courseText(courseColor))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 6 * density
-                    setColor(ColorUtils.setAlphaComponent(courseColor, 38))
+                    setColor(palette.courseSurface(courseColor))
                 }
             }
         }
@@ -181,25 +183,26 @@ object SchedulePageDetailDialog {
             }
             sheetView.animate().cancel()
             sheetView.animate()
-                .translationY(Motion.dp(sheetView, 40f))
+                .translationY(sheetView.translationY + Motion.dp(sheetView, 48f))
                 .alpha(0f)
                 .setDuration(Motion.FAST)
                 .setInterpolator(Motion.accelerate)
                 .withEndAction { dialog.dismiss() }
                 .start()
             ValueAnimator.ofFloat(
-                com.cherry.wakeupschedule.ui.component.SheetWindow.currentDim(dialog), 0f
+                SheetWindow.currentDim(dialog), 0f
             ).apply {
                 duration = Motion.FAST
                 interpolator = Motion.accelerate
                 addUpdateListener {
-                    com.cherry.wakeupschedule.ui.component.SheetWindow.setDim(
+                    SheetWindow.setDim(
                         dialog, it.animatedValue as Float
                     )
                 }
                 start()
             }
         }
+        SheetWindow.bindHandle(sheetView, { closing }, ::dismissAnimated)
         dialog.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                 dismissAnimated()
@@ -246,18 +249,18 @@ object SchedulePageDetailDialog {
             sheetView.translationY = Motion.dp(sheetView, ENTER_FROM_Y_DP)
         }
         // 窗口铺满整屏（含状态栏/手势条），自绘遮罩才能盖住系统栏区域
-        com.cherry.wakeupschedule.ui.component.SheetWindow.configure(dialog)
+        SheetWindow.configure(dialog)
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(true)
         dialog.show()
 
         // B3 入场：bottom sheet 自底部弹簧滑入 + 淡入，遮罩同步淡入，详情卡片行 35ms 错峰上浮
         if (Motion.enabled()) {
-            ValueAnimator.ofFloat(0f, com.cherry.wakeupschedule.ui.component.SheetWindow.DIM_AMOUNT).apply {
+            ValueAnimator.ofFloat(0f, SheetWindow.DIM_AMOUNT).apply {
                 duration = Motion.MEDIUM
                 interpolator = Motion.standard
                 addUpdateListener {
-                    com.cherry.wakeupschedule.ui.component.SheetWindow.setDim(
+                    SheetWindow.setDim(
                         dialog, it.animatedValue as Float
                     )
                 }
@@ -277,8 +280,8 @@ object SchedulePageDetailDialog {
                 fromScale = 1f
             )
         } else {
-            com.cherry.wakeupschedule.ui.component.SheetWindow.setDim(
-                dialog, com.cherry.wakeupschedule.ui.component.SheetWindow.DIM_AMOUNT
+            SheetWindow.setDim(
+                dialog, SheetWindow.DIM_AMOUNT
             )
             sheetView.translationY = 0f
         }

@@ -1,0 +1,36 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="184dp" android:height="108dp"
+    android:viewportWidth="184" android:viewportHeight="108">
+    <!-- 日光、云和飞鸟 -->
+    <path android:fillColor="#38FFD890" android:pathData="M79,42m-30,0a30,30 0,1 0,60 0a30,30 0,1 0,-60 0" />
+    <path android:fillColor="#FFD789" android:pathData="M79,42m-22,0a22,22 0,1 0,44 0a22,22 0,1 0,-44 0" />
+    <path android:fillColor="#E6FFFFFF"
+        android:pathData="M22,47q0,-5 8,-5c3,-10 18,-11 22,-1q10,-1 10,6zM130,32q1,-4 7,-4c2,-8 13,-9 17,0q7,-1 8,4z" />
+    <path android:strokeColor="?attr/colorPrimary" android:strokeWidth="1.6"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M29,24q4,-1 7,3q1,-5 6,-6M46,15q3,0 5,2q2,-3 5,-3M148,47q4,0 6,3q1,-4 6,-5" />
+    <!-- 远山 -->
+    <path android:fillColor="#93BEE3" android:fillAlpha=".66"
+        android:pathData="M12,91Q47,50 70,61T123,60Q162,44 184,75V100H12Z" />
+    <path android:fillColor="#76BCCA" android:pathData="M4,99Q25,65 72,82T142,77Q166,61 184,65V104H4Z" />
+    <!-- 教学楼，钟楼及立柱 -->
+    <path android:fillColor="#FFF4DD" android:pathData="M48,71H153V103H48ZM96,31H120V90H96Z" />
+    <path android:fillColor="#E2AE80" android:pathData="M113,33H120V80H113ZM48,71H153V77H48Z" />
+    <path android:fillColor="#3C689A" android:pathData="M41,72L51,62H147L159,72ZM93,34L108,18L123,34ZM107,11H109V23H107Z" />
+    <path android:fillColor="#F17864" android:pathData="M109,11L122,14L109,17Z" />
+    <path android:fillColor="#FFD39C" android:pathData="M94,34H122V37H94Z" />
+    <path android:fillColor="#FFFDF4" android:strokeColor="#446B93" android:strokeWidth="1.6"
+        android:pathData="M108,48m-7.5,0a7.5,7.5 0,1 0,15 0a7.5,7.5 0,1 0,-15 0" />
+    <path android:strokeColor="#446B93" android:strokeWidth="1.5" android:strokeLineCap="round"
+        android:pathData="M108,43V48L112,50" />
+    <path android:fillColor="#6385AC" android:pathData="M55,79h6v7h-6zM66,79h6v7h-6zM77,79h6v7h-6zM133,79h6v7h-6zM144,79h6v7h-6zM55,90h6v7h-6zM66,90h6v7h-6zM77,90h6v7h-6zM133,90h6v7h-6zM144,90h6v7h-6z" />
+    <path android:fillColor="#FAD29F" android:pathData="M87,73H129V103H87Z" />
+    <path android:fillColor="#426590" android:pathData="M83,74L108,58L133,74ZM91,103V85a4,4 0,0 1,8 0V103ZM102,103V84a6,6 0,0 1,12 0V103ZM117,103V85a4,4 0,0 1,8 0V103Z" />
+    <path android:fillColor="#FFF4DD" android:pathData="M83,74H133V77H83ZM91,72L108,62L125,72Z" />
+    <!-- 前景树丛 -->
+    <path android:fillColor="#459990" android:pathData="M30,98C13,93 28,50 35,54C43,57 54,90 39,98ZM158,96C143,93 155,49 162,49C169,50 182,94 166,96Z" />
+    <path android:strokeWidth="2" android:strokeColor="#306576" android:strokeLineCap="round"
+        android:pathData="M35,73V101M30,79L35,85L40,78M162,67V103M156,75L162,81L167,74" />
+    <path android:fillColor="#68BBA3" android:pathData="M2,106Q10,86 24,94Q36,74 52,93Q68,83 77,102L135,103Q145,85 155,92Q167,75 184,85V108H2Z" />
+    <path android:fillColor="#356884" android:pathData="M0,108Q13,95 38,99T82,103H139Q157,102 184,96V108Z" />
+</vector>

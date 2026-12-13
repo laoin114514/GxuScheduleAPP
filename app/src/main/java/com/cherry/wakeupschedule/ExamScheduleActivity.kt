@@ -1,6 +1,5 @@
 package com.cherry.wakeupschedule
 
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -30,7 +29,6 @@ import com.cherry.wakeupschedule.ui.screen.exam.ExamScheduleStats
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * 考试安排页。
@@ -134,14 +132,7 @@ class ExamScheduleActivity : BaseActivity() {
             picker.collapse()
         }
 
-        (btnQuery as View).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
-            }
-            setOnClickListener { querySelectedSemester() }
-        }
+        btnQuery.setOnClickListener { querySelectedSemester() }
 
         buildFilterChips()
         loadSemesters()
@@ -400,8 +391,6 @@ class ExamScheduleActivity : BaseActivity() {
     private fun toast(text: String) =
         AppToast.info(this, text)
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
         /** 列表入场是否已播过的实例状态 key */

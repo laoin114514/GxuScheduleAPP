@@ -1,17 +1,15 @@
 package com.cherry.wakeupschedule.ui.widget
 
 import android.content.Context
+import android.graphics.drawable.InsetDrawable
 import android.util.AttributeSet
 import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.graphics.drawable.InsetDrawable
 import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
 import com.cherry.wakeupschedule.R
+import com.cherry.wakeupschedule.ui.motion.Motion
 import com.google.android.material.color.MaterialColors
 
 /**
@@ -61,18 +59,7 @@ class CircleIconButton @JvmOverloads constructor(
         a.recycle()
         if (src != 0) iconView.setImageResource(src)
 
-        // 按压整颗缩放，松手回弹（同底部导航手感，不变色）
-        setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN ->
-                    v.animate().scaleX(0.88f).scaleY(0.88f).setDuration(80).start()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(160)
-                        .setInterpolator(OvershootInterpolator(1.4f))
-                        .start()
-            }
-            false
-        }
+        Motion.press(this, pressedScale = 0.89f)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

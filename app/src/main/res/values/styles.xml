@@ -13,24 +13,24 @@
         <item name="colorSwitchThumbNormal">#FFFFFF</item>
     </style>
 
-    <!-- 日期栏沿用 7158991 的字号层级：周几 14sp（强）、日期 12sp（弱） -->
-    <style name="DateHeaderText">
-        <item name="android:layout_width">0dp</item>
+    <style name="HomeTitle">
+        <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:gravity">center</item>
-        <item name="android:textSize">@dimen/text_body_small</item>
+        <item name="android:textSize">@dimen/text_display</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
     <style name="DateNumberText">
         <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">46dp</item>
         <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:textSize">@dimen/text_caption</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
-
-
 
     <!-- 课程详情 Bottom Sheet -->
     <style name="BottomSheetDialog" parent="Theme.Material3.DayNight.Dialog">
@@ -72,12 +72,11 @@
 
 <!-- ===== 我的 / 设置系列页面：与工具页统一的设计语言 ===== -->
 
-<!-- 分组卡片：24dp 大圆角、无描边、1dp 软阴影（对齐工具页卡片） -->
 <style name="AppSectionCard" parent="Widget.Material3.CardView.Elevated">
     <item name="android:layout_width">match_parent</item>
     <item name="android:layout_height">wrap_content</item>
     <item name="cardCornerRadius">@dimen/radius_xl</item>
-    <item name="cardElevation">1dp</item>
+    <item name="cardElevation">0dp</item>
     <!-- 浅色 0dp / 深色 1dp（见 values-night/dimens.xml） -->
     <item name="strokeWidth">@dimen/card_stroke_width</item>
     <item name="strokeColor">?attr/colorOutlineVariant</item>
@@ -88,20 +87,18 @@
 <style name="AppSectionHeader">
     <item name="android:layout_width">match_parent</item>
     <item name="android:layout_height">wrap_content</item>
-    <item name="android:textSize">@dimen/text_title</item>
+    <item name="android:textSize">@dimen/text_subtitle</item>
     <item name="android:textStyle">bold</item>
     <item name="android:textColor">?attr/colorOnSurface</item>
-    <item name="android:paddingStart">4dp</item>
-    <item name="android:paddingTop">22dp</item>
+    <item name="android:paddingStart">2dp</item>
+    <item name="android:paddingTop">18dp</item>
     <item name="android:paddingBottom">10dp</item>
 </style>
 
-<!-- 详情页 Toolbar 标题：居中、主色、加粗（与一级页顶栏同号 20sp）。
-     之前一级页 20sp、二级页 18sp，同一层级差 2sp，肉眼像"没对齐"却说不清哪里不对。 -->
 <style name="AppToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
     <item name="android:textSize">@dimen/text_headline</item>
     <item name="android:textStyle">bold</item>
-    <item name="android:textColor">?attr/colorPrimary</item>
+    <item name="android:textColor">?attr/colorOnSurface</item>
 </style>
 
 <!-- 弹层（课程详情 / 课表菜单）内部卡片：大圆角、无描边（对齐工具页语言） -->

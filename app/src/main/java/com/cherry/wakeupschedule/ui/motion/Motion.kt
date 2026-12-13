@@ -46,11 +46,11 @@ object Motion {
     /** 大表面：底部弹层、弹窗入场 */
     const val LONG = 320L
     /** 列表 / 页面内容入场基准时长 */
-    const val ENTRANCE = 260L
+    const val ENTRANCE = 230L
     /** 错峰步进：列表第 i 项延迟 = min(i, STAGGER_MAX_ITEMS) * STAGGER_STEP */
-    const val STAGGER_STEP = 34L
+    const val STAGGER_STEP = 24L
     /** 错峰最多叠加到第几项，避免长列表最后一项等 1s 才出现 */
-    const val STAGGER_MAX_ITEMS = 10
+    const val STAGGER_MAX_ITEMS = 6
     /** 数字滚动时长 */
     const val COUNT_UP = 560L
 
@@ -101,7 +101,8 @@ object Motion {
                     }
                 }
 
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_CANCEL -> resetScale(v)
+                MotionEvent.ACTION_UP -> {
                     if (enabled()) {
                         v.animate().cancel()
                         v.animate()
@@ -207,6 +208,7 @@ object Motion {
         fromY: Float = 10f,
         fromScale: Float = 1f,
         alphaOnly: Boolean = false,
+        fromAlpha: Float = 0f,
         onEnd: (() -> Unit)? = null
     ) {
         if (!enabled()) {
@@ -218,7 +220,7 @@ object Motion {
             return
         }
         view.animate().cancel()
-        view.alpha = 0f
+        view.alpha = fromAlpha
         if (!alphaOnly) {
             view.translationY = dp(view, fromY)
             view.scaleX = fromScale

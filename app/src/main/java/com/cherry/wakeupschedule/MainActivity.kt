@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.os.Process
 import android.util.Log
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.navOptions
@@ -12,7 +14,6 @@ import androidx.navigation.fragment.NavHostFragment
 import com.cherry.wakeupschedule.model.AppDatabase
 import com.cherry.wakeupschedule.service.AppInitializer
 import com.cherry.wakeupschedule.service.CrashLogger
-import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.databinding.ActivityMainBinding
 import com.cherry.wakeupschedule.service.JwxtAuthManager
 import com.cherry.wakeupschedule.service.JwxtSessionHealthStore
@@ -65,6 +66,14 @@ class MainActivity : BaseActivity() {
         setContentView(binding.root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        // 底部导航已避让系统手势区，内容只留顶部和侧边；输入法显示时改由内容避让。
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.nav_host_fragment)) { host, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+            host.setPadding(bars.left, bars.top, bars.right, keyboard.bottom)
+            insets
+        }
+
         val navHostFragment = supportFragmentManager
             .findFragmentById(R.id.nav_host_fragment) as NavHostFragment
         val navController = navHostFragment.navController
@@ -88,7 +97,7 @@ class MainActivity : BaseActivity() {
                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
-                    // 底部页签 fade-through：旧页 90ms 快出、新页 240ms 淡入（带 60ms 起始偏移）。
+                    // 底部页签 fade-through：旧页快出，新页轻微上浮。
                     // popEnter/popExit 覆盖「从工具/我的回课表」这条 pop 路径，
                     // 否则回首页签会退化成系统默认的瞬切。
                     anim {
@@ -107,9 +116,9 @@ class MainActivity : BaseActivity() {
         // 必须以当前目的地为准（首启动时 currentDestination 为空，回落到课表）
         binding.bottomNav.select(navController.currentDestination?.id ?: R.id.nav_schedule)
 
-        // 底部导航底色与页面渐变底端同色：换配色时整条导航跟着变色，避免出现一条蓝灰色带
+        // 页面与导航分层，手势条与导航共用一块底色。
         binding.bottomNav.background =
-            android.graphics.drawable.ColorDrawable(PageBackground.bottomColor(this))
+            android.graphics.drawable.ColorDrawable(ThemeManager.currentPalette(this).surfaceContainerLowest)
 
         // 角标外观随模式回灌（切换动作由上面的「课表」页签点击触发）
         courseViewModel.overviewMode.observe(this) { binding.bottomNav.setScheduleOverview(it) }
@@ -244,6 +253,14 @@ class MainActivity : BaseActivity() {
         // 阈值节流（默认 25 分钟）+ 进程内客户端复用，正常切前后台不会产生多余请求。
         JwxtAuthManager.prewarmInBackground("main-resume")
         // 主题切换等场景重建后，Fragment 恢复时序不定，此处兜底校准导航栏高亮
+        // 底部导航已避让系统手势区，内容只留顶部和侧边；输入法显示时改由内容避让。
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.nav_host_fragment)) { host, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+            host.setPadding(bars.left, bars.top, bars.right, keyboard.bottom)
+            insets
+        }
+
         val navHostFragment = supportFragmentManager
             .findFragmentById(R.id.nav_host_fragment) as? NavHostFragment ?: return
         navHostFragment.navController.currentDestination?.let {

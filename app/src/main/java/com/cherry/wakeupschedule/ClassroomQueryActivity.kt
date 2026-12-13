@@ -1,7 +1,6 @@
 package com.cherry.wakeupschedule
 
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -68,7 +67,6 @@ import com.gxu.jwxt.model.Term
 import com.gxu.jwxt.model.TermWeek
 import kotlinx.coroutines.launch
 import java.util.Calendar
-import kotlin.math.roundToInt
 
 /**
  * 空闲教室查询页（v0.5.15）。
@@ -256,11 +254,6 @@ class ClassroomQueryActivity : BaseActivity() {
             loadingDimView = btnQuery
         )
 
-        btnQuery.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
-        }
         btnQuery.setOnClickListener { query() }
         btnLoadMore.setOnClickListener { loadMore() }
         findViewById<View>(R.id.ll_week_field).setOnClickListener { showWeekPicker() }
@@ -943,7 +936,6 @@ class ClassroomQueryActivity : BaseActivity() {
 
     // ── 工具 ─────────────────────────────────────────────────
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     private fun hideKeyboard() {
         val imm = getSystemService(InputMethodManager::class.java) ?: return

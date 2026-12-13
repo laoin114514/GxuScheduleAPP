@@ -378,7 +378,6 @@ class AppearanceActivity : BaseActivity() {
 
         val weekLabels = arrayOf("一", "二", "三", "四", "五", "六", "日")
         val courseColors = ThemeManager.getCourseColors()
-        val blockAlpha = if (palette.isDark) 191 else 128
 
         for (day in 0 until 7) {
             val column = LinearLayout(this).apply {
@@ -407,15 +406,13 @@ class AppearanceActivity : BaseActivity() {
                 val color = courseColors[(day * 2 + i) % courseColors.size]
                 val bg = GradientDrawable().apply {
                     cornerRadius = dp(4).toFloat()
-                    setColor(
-                        androidx.core.graphics.ColorUtils.setAlphaComponent(color, blockAlpha)
-                    )
+                    setColor(palette.courseSurface(color))
                 }
                 column.addView(TextView(this).apply {
                     text = name
                     setTextSizeRes(R.dimen.text_micro)
                     gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
+                    setTextColor(palette.courseText(color))
                     typeface = Typeface.DEFAULT_BOLD
                     background = bg
                     layoutParams = LinearLayout.LayoutParams(

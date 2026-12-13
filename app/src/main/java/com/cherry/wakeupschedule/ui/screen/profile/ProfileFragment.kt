@@ -35,6 +35,7 @@ import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.screen.schedule.ScheduleAppearanceSheet
 import com.cherry.wakeupschedule.widget.ScheduleWidgetUpdateService
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.gxu.jwxt.model.Term
 import kotlinx.coroutines.CoroutineScope
 import java.text.SimpleDateFormat
@@ -65,6 +66,15 @@ class ProfileFragment : Fragment() {
         PageBackground.apply(view)
         entrancePlayed = savedInstanceState?.getBoolean(KEY_ENTRANCE_PLAYED) ?: false
         settingsManager = SettingsManager(requireContext())
+        // 窄屏或大字时保留完整学号，把更新密码收成带无障碍说明的编辑按钮。
+        val config = resources.configuration
+        if (config.screenWidthDp < 340 * config.fontScale) {
+            view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_edit_account).apply {
+                text = null
+                iconPadding = 0
+                minimumWidth = Motion.dpInt(context, 48f)
+            }
+        }
         setupClickListeners(view)
         updateDisplay()
         updateAccountSection()
@@ -157,7 +167,7 @@ class ProfileFragment : Fragment() {
     }
 
     /**
-     * 首次进入「我的」页：分组卡片按 60ms 步进依次上浮淡入。
+     * 首次进入「我的」页：分组卡片按短间隔依次上浮淡入。
      * 布局里卡片没有单独 id，按 ScrollView 内容列的子项类型取（AppSectionHeader 不参与）。
      */
     private fun playGroupEntranceIfNeeded(root: View) {
@@ -225,15 +235,26 @@ class ProfileFragment : Fragment() {
         val totalWeeks = settingsManager.getTotalWeeks()
         val tvRange = view?.findViewById<TextView>(R.id.tv_semester_date_range)
         val tvWeeks = view?.findViewById<TextView>(R.id.tv_total_weeks)
+        val progress = requireView().findViewById<LinearProgressIndicator>(R.id.semester_progress)
         if (startMs > 0 && totalWeeks > 0) {
+            progress.visibility = View.VISIBLE
+            val now = System.currentTimeMillis()
+            val week = if (now < startMs) 0 else ((now - startMs) / (7 * 86400000L)).toInt() + 1
+            progress.max = totalWeeks
+            progress.setProgressCompat(week.coerceIn(0, totalWeeks), Motion.enabled())
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
             val endCal = Calendar.getInstance().apply {
                 timeInMillis = startMs
                 add(Calendar.DAY_OF_YEAR, totalWeeks * 7 - 1)
             }
             tvRange?.text = "${sdf.format(startMs)} ~ ${sdf.format(endCal.time)}"
-            tvWeeks?.text = "${totalWeeks}周"
+            tvWeeks?.text = when {
+                week == 0 -> "未开学 · 共 $totalWeeks 周"
+                week > totalWeeks -> "已结束 · 共 $totalWeeks 周"
+                else -> "第 $week / $totalWeeks 周"
+            }
         } else {
+            progress.visibility = View.GONE
             tvRange?.text = "刷新课表后获取"
             tvWeeks?.text = "—"
         }
@@ -306,6 +327,6 @@ class ProfileFragment : Fragment() {
         private const val KEY_ENTRANCE_PLAYED = "profile_entrance_played"
 
         /** 分组卡片之间的错峰步进 */
-        private const val GROUP_STAGGER_STEP = 60L
+        private const val GROUP_STAGGER_STEP = 32L
     }
 }

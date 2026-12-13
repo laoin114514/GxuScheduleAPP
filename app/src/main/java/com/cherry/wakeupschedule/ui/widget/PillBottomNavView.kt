@@ -6,7 +6,6 @@ import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -21,17 +20,7 @@ import com.google.android.material.color.MaterialColors
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 
-/**
- * 设计稿风格的底部导航：激活页签为「圆形色块 + 白色图标 + 主色文字」，
- * 未激活为灰图标 + 灰色文字。
- *
- * 动效升级（v2）：不再让三个页签各自缩放自己的圆色块，而是**一个共享的胶囊指示器**
- * 在页签之间弹性滑动——切换时能明确看到"选中态从 A 移到 B"，而不是"旧的消失、新的冒出"。
- * 指示器的落点按每个页签图标容器的窗口坐标计算，字体缩放 / 屏宽变化后会自动重算。
- *
- * 三个页签固定（课表 / 工具 / 我的），id 与 nav_graph 一致，
- * 颜色全部走主题属性，自动适配配色切换与深色模式。
- */
+/** 共用一个横向胶囊，位置由页签中心决定，不受文字宽度和按压缩放影响。 */
 class PillBottomNavView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -62,7 +51,7 @@ class PillBottomNavView @JvmOverloads constructor(
             fun dp(v: Int) = (v * density).toInt()
 
             icon = ImageView(context).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER)
                 setImageResource(tab.iconRes)
             }
 
@@ -83,7 +72,7 @@ class PillBottomNavView @JvmOverloads constructor(
             updateDot = updateDotView
 
             holder = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(32))
                 addView(icon)
                 updateDotView?.let { addView(it) }
             }
@@ -93,7 +82,8 @@ class PillBottomNavView @JvmOverloads constructor(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 )
                 text = tab.title
-                setTextSizeRes(R.dimen.text_label)
+                setTextSizeRes(R.dimen.text_body_small)
+                maxLines = 1
                 includeFontPadding = false
             }
 
@@ -126,13 +116,13 @@ class PillBottomNavView @JvmOverloads constructor(
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(2) }
+                ).apply { marginStart = dp(3) }
                 addView(label)
                 if (badgeView != null) addView(badgeView)
             }
 
-            val column = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+            val content = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 addView(holder)
                 addView(labelRow)
@@ -140,7 +130,7 @@ class PillBottomNavView @JvmOverloads constructor(
 
             cell = FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                addView(column, FrameLayout.LayoutParams(
+                addView(content, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
                 ))
                 contentDescription = tab.title
@@ -149,7 +139,7 @@ class PillBottomNavView @JvmOverloads constructor(
                     this@PillBottomNavView.onItemSelected?.invoke(tab.id)
                 }
                 // 按压缩放反馈，与课程卡片一致（复用全局令牌，避免各页手写参数不同）
-                setOnTouchListener(Motion.press(this, pressedScale = 0.94f))
+                Motion.press(this, pressedScale = 0.94f)
             }
         }
     }
@@ -181,15 +171,15 @@ class PillBottomNavView @JvmOverloads constructor(
 
         // 指示器先加（绘制在底层），导航内容后加（图标/文字盖在色块上）
         indicator = View(context).apply {
-            layoutParams = LayoutParams(dp(40), dp(40)).apply {
+            layoutParams = LayoutParams(dp(100), dp(42)).apply {
                 gravity = Gravity.TOP or Gravity.START
             }
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
+                cornerRadius = dp(22).toFloat()
                 setColor(
                     MaterialColors.getColor(
                         this@PillBottomNavView,
-                        com.google.android.material.R.attr.colorPrimary
+                        com.google.android.material.R.attr.colorPrimaryContainer
                     )
                 )
             }
@@ -201,12 +191,12 @@ class PillBottomNavView @JvmOverloads constructor(
 
         row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(52))
         }
         items.forEach { row.addView(it.cell) }
         addView(row)
 
-        setPadding(0, dp(8), 0, dp(6))
+        setPadding(dp(4), dp(6), dp(4), dp(6))
         minimumHeight = dp(64)
 
         // 默认选中第一个页签（不播动画，MainActivity 随后会按目的地同步）
@@ -323,10 +313,10 @@ class PillBottomNavView @JvmOverloads constructor(
 
     private fun bindItem(item: Item, active: Boolean, animate: Boolean) {
         val primary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary)
-        val onPrimary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary)
+        item.cell.isSelected = active
         val onSurfaceVariant = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant)
 
-        item.icon.setColorFilter(if (active) onPrimary else onSurfaceVariant)
+        item.icon.setColorFilter(if (active) primary else onSurfaceVariant)
         item.label.setTextColor(if (active) primary else onSurfaceVariant)
         item.label.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
 
@@ -352,26 +342,12 @@ class PillBottomNavView @JvmOverloads constructor(
 
     // ── 共享胶囊指示器定位 ─────────────────────────────────────
 
-    /**
-     * 把指示器移动到 [selectId] 页签图标容器的正下方。
-     *
-     * 用窗口坐标做差而不是累加 left/top：文字缩放、内边距、inset 都会改变布局，
-     * 每次布局后重算最稳；动画只改变 translation（走 View.x/y 属性）。
-     */
     private fun placeIndicator(selectId: Int, animate: Boolean): Boolean {
         val item = items.firstOrNull { it.tab.id == selectId } ?: return false
-        val holder = item.holder
-        if (holder.width == 0) return false
-
-        val holderLoc = IntArray(2)
-        holder.getLocationInWindow(holderLoc)
-        val selfLoc = IntArray(2)
-        getLocationInWindow(selfLoc)
-        // 尚未 attach 到窗口时窗口坐标不可用，等下一帧布局完成再放
-        if (holderLoc[0] == 0 && holderLoc[1] == 0) return false
-
-        val targetX = (holderLoc[0] - selfLoc[0]).toFloat()
-        val targetY = (holderLoc[1] - selfLoc[1]).toFloat()
+        if (item.cell.width == 0) return false
+        val targetX = row.left + item.cell.left + (item.cell.width - indicator.width) / 2f
+        val targetY = row.top + (row.height - indicator.height) / 2f
+        val restingScale = ((item.cell.width - Motion.dp(this, 6f)) / indicator.width).coerceIn(0.6f, 1f)
 
         val canAnimate = animate && indicatorPlaced && Motion.enabled()
         if (!canAnimate) {
@@ -380,7 +356,7 @@ class PillBottomNavView @JvmOverloads constructor(
             indicator.x = targetX
             indicator.y = targetY
             indicator.alpha = 1f
-            indicator.scaleX = 1f
+            indicator.scaleX = restingScale
             indicator.scaleY = 1f
             return true
         }
@@ -388,14 +364,18 @@ class PillBottomNavView @JvmOverloads constructor(
         // 滑动 + 轻微的横向拉伸（移动中的胶囊像被"带"过去，而不是闪现）
         indicator.animate().cancel()
         indicatorAnimating = true
+        // 中途拉长、落位收拢。打断时从当前坐标继续，避免连续点按时跳回原位。
         indicator.animate()
             .x(targetX)
             .y(targetY)
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(Motion.MEDIUM)
-            .setInterpolator(OvershootInterpolator(1.10f))
+            .setDuration(300)
+            .setInterpolator(Motion.standard)
+            .setUpdateListener { animator ->
+                val t = animator.animatedFraction
+                val stretch = 4 * t * (1 - t)
+                indicator.scaleX = restingScale * (1f + 0.22f * stretch)
+                indicator.scaleY = 1f - 0.12f * stretch
+            }
             .withEndAction { indicatorAnimating = false }
             .start()
         return true

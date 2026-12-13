@@ -1,7 +1,6 @@
 package com.cherry.wakeupschedule
 
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.WindowCompat
@@ -21,7 +20,6 @@ import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.gxu.jwxt.model.ExamEntry
 import com.gxu.jwxt.model.PageQuery
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * 等级考试页（只读查询）。
@@ -85,11 +83,6 @@ class LevelExamActivity : BaseActivity() {
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.adapter = adapter
 
-        btnQuery.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
-        }
         btnQuery.setOnClickListener { queryExams() }
 
         // 无学期选择：打开即自动查询
@@ -227,8 +220,6 @@ class LevelExamActivity : BaseActivity() {
 
     private fun hideStatus() = status.hide()
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
         /** 等级考试成绩单页拉取条数：历史上限远小于 200，一次拉完不分页 */

@@ -5,17 +5,10 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="?attr/colorSurfaceContainer"
-    android:paddingTop="8dp"
+    android:paddingTop="0dp"
     android:paddingBottom="16dp">
 
-    <!-- 拖拽指示条 -->
-    <View
-        android:layout_width="32dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="8dp"
-        android:background="?attr/colorOutlineVariant"
-        android:alpha="0.4" />
+    <include layout="@layout/view_sheet_handle" />
 
     <!-- 内容（超高时内部滚动，高度由代码限制） -->
     <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
@@ -139,7 +132,7 @@
                                     android:layout_width="16dp"
                                     android:layout_height="16dp"
                                     android:src="@drawable/ic_time"
-                                    android:tint="?attr/colorOnSecondaryContainer"
+                                    app:tint="?attr/colorOnSecondaryContainer"
                                     android:contentDescription="@null" />
                             </LinearLayout>
 
@@ -194,7 +187,7 @@
                                 android:layout_width="16dp"
                                 android:layout_height="16dp"
                                 android:src="@drawable/ic_qq_group"
-                                android:tint="?attr/colorOnSecondaryContainer"
+                                app:tint="?attr/colorOnSecondaryContainer"
                                 android:contentDescription="@null" />
                         </LinearLayout>
 
@@ -224,7 +217,7 @@
                             android:layout_height="16dp"
                             android:layout_marginStart="2dp"
                             android:src="@drawable/ic_mtrl_chevron_right"
-                            android:tint="?attr/colorOnSurfaceVariant"
+                            app:tint="?attr/colorOnSurfaceVariant"
                             android:contentDescription="@null"
                             android:visibility="gone" />
                     </LinearLayout>
@@ -254,7 +247,7 @@
                                 android:layout_width="16dp"
                                 android:layout_height="16dp"
                                 android:src="@drawable/ic_mtrl_person"
-                                android:tint="?attr/colorOnSecondaryContainer"
+                                app:tint="?attr/colorOnSecondaryContainer"
                                 android:contentDescription="@null" />
                         </LinearLayout>
 
@@ -318,7 +311,7 @@
                                     android:layout_width="15dp"
                                     android:layout_height="15dp"
                                     android:src="@drawable/ic_mtrl_school"
-                                    android:tint="?attr/colorOnSecondaryContainer"
+                                    app:tint="?attr/colorOnSecondaryContainer"
                                     android:contentDescription="@null" />
                             </LinearLayout>
 
@@ -372,7 +365,7 @@
                                     android:layout_width="15dp"
                                     android:layout_height="15dp"
                                     android:src="@drawable/ic_location"
-                                    android:tint="?attr/colorOnSecondaryContainer"
+                                    app:tint="?attr/colorOnSecondaryContainer"
                                     android:contentDescription="@null" />
                             </LinearLayout>
 
@@ -421,7 +414,7 @@
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:src="@drawable/ic_calendar"
-                            android:tint="?attr/colorOnSecondaryContainer"
+                            app:tint="?attr/colorOnSecondaryContainer"
                             android:contentDescription="@null" />
                     </LinearLayout>
 
@@ -490,7 +483,7 @@
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:src="@drawable/ic_mtrl_info"
-                            android:tint="?attr/colorOnSecondaryContainer"
+                            app:tint="?attr/colorOnSecondaryContainer"
                             android:contentDescription="@null" />
                     </LinearLayout>
 

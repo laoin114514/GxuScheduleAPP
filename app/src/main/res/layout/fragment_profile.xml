@@ -4,22 +4,25 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:fitsSystemWindows="true"
     android:background="@drawable/bg_page_gradient">
 
-    <!-- 顶栏：与工具页同款居中主色标题 -->
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/top_bar_height">
+        android:layout_height="@dimen/home_header_height"
+        android:paddingHorizontal="@dimen/page_margin">
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="@string/profile_title"
-            android:textSize="@dimen/text_headline"
-            android:textStyle="bold"
-            android:textColor="?attr/colorPrimary" />
+            style="@style/HomeTitle"
+            android:layout_gravity="center_vertical|start"
+            android:text="@string/profile_title" />
+
+        <ImageView
+            android:layout_width="96dp"
+            android:layout_marginEnd="14dp"
+            android:layout_height="62dp"
+            android:layout_gravity="bottom|end"
+            android:contentDescription="@null"
+            android:src="@drawable/art_campus" />
     </FrameLayout>
 
     <!-- 端点回弹：拖到边界继续跟手拉开、松手弹回；按下时结束回弹动画，回弹期间点击也生效 -->
@@ -38,11 +41,6 @@
             android:orientation="vertical"
             android:paddingHorizontal="20dp">
 
-            <!-- ═══ 账号 ═══ -->
-            <TextView style="@style/AppSectionHeader"
-                android:paddingTop="10dp"
-                android:text="@string/profile_section_account" />
-
             <com.google.android.material.card.MaterialCardView style="@style/AppSectionCard">
 
                 <LinearLayout android:layout_width="match_parent"
@@ -57,7 +55,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -92,13 +90,14 @@
                     <LinearLayout android:id="@+id/item_account_info"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:orientation="horizontal" android:gravity="center_vertical"
-                        android:paddingHorizontal="16dp" android:paddingVertical="12dp"
+                        android:paddingHorizontal="16dp" android:paddingVertical="16dp"
+                        android:background="@drawable/bg_account"
                         android:visibility="gone">
 
-                        <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                        <FrameLayout android:layout_width="48dp" android:layout_height="48dp"
+                            android:background="@drawable/bg_week_status">
 
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp"
+                            <ImageView android:layout_width="26dp" android:layout_height="26dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_person"
                                 app:tint="?attr/colorPrimary" />
@@ -113,7 +112,8 @@
                                 android:text=""
                                 android:maxLines="1"
                                 android:ellipsize="end"
-                                android:textSize="@dimen/text_body"
+                                android:textSize="@dimen/text_title"
+                                android:textStyle="bold"
                                 android:textColor="?attr/colorOnSurface" />
 
                             <TextView android:id="@+id/tv_account_id"
@@ -159,7 +159,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -178,23 +178,6 @@
                             app:tint="?attr/colorOnSurfaceVariant" />
 
                     </LinearLayout>
-
-                    <!-- 解绑按钮（仅已绑定时显示） -->
-                    <TextView
-                        android:id="@+id/btn_unbind"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/profile_unbind"
-                        android:textSize="@dimen/text_body_small"
-                        android:textColor="@color/danger_color"
-                        android:padding="12dp"
-                        android:gravity="center"
-                        android:layout_marginHorizontal="12dp"
-                        android:layout_marginBottom="12dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:visibility="gone" />
 
                 </LinearLayout>
 
@@ -216,7 +199,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -248,81 +231,43 @@
 
                     </LinearLayout>
 
-                    <!-- 学期日期范围（信息行） -->
+                    <com.google.android.material.progressindicator.LinearProgressIndicator
+                        android:id="@+id/semester_progress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="18dp"
+                        android:layout_marginTop="4dp"
+                        android:indeterminate="false"
+                        app:indicatorColor="?attr/colorPrimary"
+                        app:trackColor="?attr/colorSurfaceContainerHigh"
+                        app:trackCornerRadius="3dp"
+                        app:trackThickness="6dp" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:paddingHorizontal="16dp"
-                        android:paddingVertical="12dp">
-
-                        <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
-
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/ic_mtrl_date_range"
-                                app:tint="?attr/colorPrimary" />
-                        </FrameLayout>
-
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                            android:layout_weight="1" android:orientation="vertical"
-                            android:layout_marginStart="14dp">
-
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="@string/profile_semester_range"
-                                android:textSize="@dimen/text_body"
-                                android:textColor="?attr/colorOnSurface" />
-
-                            <TextView android:id="@+id/tv_semester_date_range"
-                                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/profile_semester_range_hint"
-                                android:textSize="@dimen/text_caption"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
-
-                        </LinearLayout>
-
-                    </LinearLayout>
-
-                    <!-- 学期总周数（信息行） -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:paddingHorizontal="16dp"
-                        android:paddingTop="12dp"
+                        android:paddingHorizontal="18dp"
+                        android:paddingTop="8dp"
                         android:paddingBottom="16dp">
 
-                        <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                        <TextView
+                            android:id="@+id/tv_semester_date_range"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textSize="@dimen/text_caption"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
 
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/ic_mtrl_view_week"
-                                app:tint="?attr/colorPrimary" />
-                        </FrameLayout>
-
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                            android:layout_weight="1" android:orientation="vertical"
-                            android:layout_marginStart="14dp">
-
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="@string/profile_semester_weeks"
-                                android:textSize="@dimen/text_body"
-                                android:textColor="?attr/colorOnSurface" />
-
-                            <TextView android:id="@+id/tv_total_weeks"
-                                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="—"
-                                android:textSize="@dimen/text_caption"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
-
-                        </LinearLayout>
-
+                        <TextView
+                            android:id="@+id/tv_total_weeks"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:textSize="@dimen/text_caption"
+                            android:textStyle="bold"
+                            android:textColor="?attr/colorPrimary" />
                     </LinearLayout>
 
                 </LinearLayout>
@@ -346,7 +291,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -387,7 +332,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -430,7 +375,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -482,7 +427,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -510,7 +455,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -560,7 +505,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -595,7 +540,7 @@
                         android:clickable="true" android:focusable="true">
 
                         <FrameLayout android:layout_width="40dp" android:layout_height="40dp"
-                            android:background="@drawable/bg_icon_circle">
+                            android:background="@drawable/bg_profile_icon">
 
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
@@ -618,6 +563,24 @@
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
+
+            <!-- 解绑按钮（仅已绑定时显示） -->
+            <TextView
+                android:id="@+id/btn_unbind"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/profile_unbind"
+                android:textSize="@dimen/text_body_small"
+                android:textColor="@color/danger_color"
+                android:padding="12dp"
+                android:gravity="center"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:visibility="gone" />
 
         </LinearLayout>
 

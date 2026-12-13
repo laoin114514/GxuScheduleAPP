@@ -10,6 +10,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.motion.Motion
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.google.android.material.color.MaterialColors
 
 /**
@@ -54,7 +55,7 @@ class CourseOverviewAdapter : RecyclerView.Adapter<CourseOverviewAdapter.GroupVi
 
         /** 头像/标签背景 holder 级复用：只改颜色，不每次 bind 都新建 drawable（外观逐像素一致） */
         private val avatarBg = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+            cornerRadius = Motion.dp(itemView, 14f)
         }
         private val typeBadgeBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -85,7 +86,10 @@ class CourseOverviewAdapter : RecyclerView.Adapter<CourseOverviewAdapter.GroupVi
             val ctx = itemView.context
 
             avatar.text = group.name.trim().take(1).ifEmpty { "课" }
-            avatarBg.setColor(courseColor(group, courseColors))
+            val palette = ThemeManager.currentPalette(ctx)
+            val color = courseColor(group, courseColors)
+            avatarBg.setColor(palette.courseSurface(color))
+            avatar.setTextColor(palette.courseText(color))
 
             name.text = group.name
             teacher.text = group.teachers.ifBlank { "未知" }

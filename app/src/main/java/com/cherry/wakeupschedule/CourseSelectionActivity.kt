@@ -1,7 +1,6 @@
 package com.cherry.wakeupschedule
 
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.View
@@ -164,11 +163,6 @@ class CourseSelectionActivity : BaseActivity() {
             picker.collapse()
         }
 
-        btnQuery.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
-        }
         btnQuery.setOnClickListener { querySelectedSemester(manual = true) }
 
         loadSemesters()

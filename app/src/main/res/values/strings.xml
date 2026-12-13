@@ -14,7 +14,7 @@
     <string name="widget_upcoming_description">近日课程 · 今天与明天两日课表并排</string>
 
     <!-- ===== 工具页 ===== -->
-    <string name="tools_title">工具</string>
+    <string name="tools_title">校园工具</string>
     <string name="tools_search_hint">搜索工具…</string>
     <string name="tools_search_empty">未找到相关工具</string>
     <string name="tools_search_empty_action">清除搜索</string>
@@ -239,4 +239,8 @@
     <string name="about_license_title">开源许可证</string>
     <!-- 闪屏页副标题 -->
     <string name="splash_tagline">广西大学 · 课程表</string>
+    <string name="empty_week">这周没有排课</string>
+    <string name="empty_week_hint">左右滑动查看其他周</string>
+    <string name="empty_welcome">欢迎使用西大课栈</string>
+    <string name="sheet_close">收起面板</string>
 </resources>

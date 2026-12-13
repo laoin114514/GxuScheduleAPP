@@ -60,6 +60,13 @@ data class M3ColorPalette(
         get() = if (isDark) mix(surface, 0xFFFFFFFF.toInt(), 0.12f)
         else mix(surface, outlineVariant, 0.16f)
 
+    /** 同一色号在课表、总览、详情和主题预览中共享纸面与墨色，避免白字叠在亮色上。 */
+    fun courseSurface(color: Int): Int =
+        mix(surface, color, if (isDark) 0.29f else 0.23f)
+
+    fun courseText(color: Int): Int =
+        mix(onSurface, color, if (isDark) 0.13f else 0.29f)
+
     private fun mix(base: Int, tint: Int, amount: Float): Int =
         ColorUtils.blendARGB(base, tint, amount)
 

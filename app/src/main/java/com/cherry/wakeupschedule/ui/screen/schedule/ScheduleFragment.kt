@@ -1,7 +1,14 @@
 package com.cherry.wakeupschedule.ui.screen.schedule
 
-import android.content.Intent
 import android.animation.ValueAnimator
+import android.app.Dialog
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,60 +20,50 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.cherry.wakeupschedule.ui.feedback.AppToast
-import android.app.Dialog
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import androidx.core.graphics.ColorUtils
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import com.google.android.material.progressindicator.CircularProgressIndicator
-import com.google.android.material.slider.Slider
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.cherry.wakeupschedule.App
+import com.cherry.wakeupschedule.BindJwxtActivity
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.model.Course
 import com.cherry.wakeupschedule.service.CourseDataManager
-import com.cherry.wakeupschedule.service.JwxtAccountManager
 import com.cherry.wakeupschedule.service.JwxtAuthManager
 import com.cherry.wakeupschedule.service.JwxtImportService
 import com.cherry.wakeupschedule.service.SemesterManager
 import com.cherry.wakeupschedule.service.SettingsManager
 import com.cherry.wakeupschedule.service.TimeTableManager
 import com.cherry.wakeupschedule.ui.adapter.WeekPagerAdapter
+import com.cherry.wakeupschedule.ui.component.SheetWindow
 import com.cherry.wakeupschedule.ui.component.createAppChip
+import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
+import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 import com.cherry.wakeupschedule.ui.widget.CircleIconButton
 import com.cherry.wakeupschedule.ui.widget.SemesterSceneryView
 import com.cherry.wakeupschedule.viewmodel.CourseViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.roundToInt
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import com.google.android.material.slider.Slider
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ScheduleFragment : Fragment() {
 
@@ -74,6 +71,7 @@ class ScheduleFragment : Fragment() {
     private lateinit var tvDate: TextView
     private lateinit var tvWeekInfo: TextView
     private lateinit var tvCountdown: TextView
+    private lateinit var flight: ImageView
     private lateinit var btnRefresh: View
     private lateinit var refreshIcon: View
     private lateinit var progressRefresh: CircularProgressIndicator
@@ -117,24 +115,7 @@ class ScheduleFragment : Fragment() {
     /** 总课表错峰入场是否还在「逐项淡入」窗口内（用户一滚动就强制落终态，避免滑动中看到缺项） */
     private var overviewEntranceRunning = false
 
-    // ── 顶部日期 / 周次文字的淡出→换字→淡入过渡（B5）────────────────
-
-    /** 文字过渡专用 Handler（与倒计时 Handler 分开，避免互相 removeCallbacks） */
-    private val headerAnimHandler = Handler(Looper.getMainLooper())
-
-    /** 首帧直接落字，不播过渡（页面刚创建时没有"旧文字"可淡出） */
-    private var headerTextInitialized = false
-
-    /** 过渡是否进行中：进行中又换周说明用户在快速翻周/拖滑杆，直接换字保证跟手 */
-    private var headerTransitionActive = false
-    private var headerTransitionGeneration = 0
-
-    /**
-     * 程序化瞬跳标记（滑杆 / 切学期 / 回到本周 chip）：瞬跳期间不播课程格子入场，
-     * 直接落终态保证"拖动跟手、不闪一下"。setCurrentItem(…, false) 会同步派发 onPageSelected，
-     * 之后再用 post 兜底清掉标记（万一某版本异步派发）。
-     */
-    private var instantPageJump = false
+    private lateinit var weekStatus: TextView
 
     /** 总课表全部条目（按课程名归并后，未筛选）；筛选只作用于渲染 */
     private var overviewGroups: List<CourseOverviewGroup> = emptyList()
@@ -163,7 +144,7 @@ class ScheduleFragment : Fragment() {
     /** 菜单打开时注册的学期色块刷新回调（菜单关闭后置空） */
     private var menuSemesterRefresher: (() -> Unit)? = null
 
-    private val dateFormat = SimpleDateFormat("yyyy/M/d", Locale.getDefault())
+    private val dateFormat = SimpleDateFormat("M月d日 E", Locale.CHINA)
     private val countdownHandler = Handler(Looper.getMainLooper())
     private var countdownRunnable: Runnable? = null
 
@@ -197,14 +178,9 @@ class ScheduleFragment : Fragment() {
         /** 倒计时缓存里「这门课的结束分钟还没解析」的标记（合法分钟数不会取到负值） */
         private const val END_MINUTES_UNSET = -1
 
-        /** 顶部周次文字过渡：淡出 120ms / 淡入 180ms（B5） */
-        private const val HEADER_FADE_OUT_MS = 120L
-        private const val HEADER_FADE_IN_MS = 180L
-
-        /** B1 周视图翻页景深：页面内容 1.04→1.0、alpha 0.6→1，页内日期栏 0.35x 反向视差 */
-        private const val PAGE_DEPTH_SCALE_DELTA = 0.04f
-        private const val PAGE_DEPTH_ALPHA_DELTA = 0.4f
-        private const val PAGE_DATE_PARALLAX = 0.35f
+        private const val PAGE_DEPTH_SCALE_DELTA = 0.022f
+        private const val PAGE_DEPTH_ALPHA_DELTA = 0.24f
+        private const val PAGE_DATE_PARALLAX = 0.07f
 
         /** 底部弹层遮罩（原窗口 dim 0.5 黑），改由内容层自己做 alpha 渐变（B3 / B8） */
 
@@ -241,7 +217,7 @@ class ScheduleFragment : Fragment() {
         // 会因 res/color-night-*/ 路径被当普通 Drawable 解析而 inflate 崩溃（见
         // ColorStateListAsDrawableTest）。颜色取页面渐变底端色，换配色/深浅色都跟着变。
         view.findViewById<View>(R.id.overlay_loading)?.background =
-            android.graphics.drawable.ColorDrawable(PageBackground.bottomColor(requireContext()))
+            ColorDrawable(PageBackground.bottomColor(requireContext()))
         settingsManager = SettingsManager(requireContext())
         courseViewModel = ViewModelProvider(requireActivity())[CourseViewModel::class.java]
 
@@ -275,6 +251,14 @@ class ScheduleFragment : Fragment() {
         // 距上次确认会话有效超过阈值才会真正联网（阈值见 JwxtAuthPolicy.PREWARM_AGE_MS），
         // 命中时用户点刷新不用现场等一次完整重登录。
         JwxtAuthManager.prewarmInBackground("schedule-resume")
+
+        val bound = JwxtAuthManager.isBound()
+        if (!isLoadingSchedule) btnRefresh.isVisible = bound
+        val needsImport = !bound
+        if (needsImport != (adapter.onImport != null)) {
+            adapter.onImport = if (bound) null else ::openImport
+            adapter.notifyDataSetChanged()
+        }
 
         // 但「课表」外观页改过的格子高度要在这里同步（脏检查，没变就不动）
         syncCellHeightIfChanged()
@@ -360,7 +344,10 @@ class ScheduleFragment : Fragment() {
         val displayWk = getDisplayWeek()
         val currentWk = getCurrentWeek()
         val visible = !isOverview && displayWk != currentWk
-        btnBackToWeek.isVisible = visible
+        if (btnBackToWeek.isVisible != visible) {
+            btnBackToWeek.isVisible = visible
+            if (visible) Motion.enter(btnBackToWeek, duration = Motion.SHORT, fromY = 6f, fromScale = 0.84f)
+        }
         if (!visible) return
         btnBackToWeek.setIcon(
             if (displayWk < currentWk) R.drawable.ic_arrow_right else R.drawable.ic_arrow_left
@@ -369,9 +356,23 @@ class ScheduleFragment : Fragment() {
 
     private fun initViews(view: View) {
         viewPager = view.findViewById(R.id.view_pager)
+        weekStatus = view.findViewById(R.id.tv_week_status)
+        view.findViewById<View>(R.id.heading_week).setOnClickListener { showMenuSheet() }
         tvDate = view.findViewById(R.id.tv_date)
         tvWeekInfo = view.findViewById(R.id.tv_week_info)
         tvCountdown = view.findViewById(R.id.tv_countdown)
+        flight = view.findViewById(R.id.week_flight)
+        val config = resources.configuration
+        val wideHeader = config.screenWidthDp >= 240 + 145 * config.fontScale
+        flight.isVisible = wideHeader
+        if (wideHeader) {
+            // 保持时间提示和插画互斥，倒计时走原位，避免每秒更新改变标题宽度。
+            (tvCountdown.parent as ViewGroup).removeView(tvCountdown)
+            val header = view.findViewById<LinearLayout>(R.id.layout_header)
+            header.addView(tvCountdown, header.indexOfChild(flight), LinearLayout.LayoutParams(
+                Motion.dpInt(requireContext(), 112f), ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         btnRefresh = view.findViewById(R.id.btn_refresh)
         // CircleIconButton 构造时第一个加入的子 View 是图标（之后才是刷新中的转圈），
         // 点击刷新只转图标本身，不转按钮的圆底 / 不打断按钮的按压缩放
@@ -448,6 +449,10 @@ class ScheduleFragment : Fragment() {
         courseViewModel.displayWeek = week
     }
 
+    private fun openImport() {
+        startActivity(Intent(requireContext(), BindJwxtActivity::class.java))
+    }
+
     private fun setupViewPager() {
         val currentWk = calculateCurrentWeek()
         courseViewModel.currentWeek = currentWk
@@ -463,40 +468,39 @@ class ScheduleFragment : Fragment() {
         appliedShowTeacher = settingsManager.isShowTeacher()
         appliedBorderColor = settingsManager.getCellBorderColor()
         appliedBorderFollowCourse = settingsManager.isBorderFollowCourse()
-        adapter = WeekPagerAdapter(totalWeeks, appliedCellHeightDp)
+        adapter = WeekPagerAdapter(totalWeeks, appliedCellHeightDp,
+            onImport = if (JwxtAuthManager.isBound()) null else ::openImport
+        )
         adapter.setContentVisibility(appliedShowClassroom, appliedShowTeacher)
         adapter.setBorderColor(appliedBorderColor)
         adapter.setBorderFollowCourse(appliedBorderFollowCourse)
-        // 先同步当前页位置：bind 靠它区分「可见页」与「预加载的相邻页」（B2）
-        adapter.setCurrentPosition(displayWk - 1)
         // 仅预加载相邻1页（3页总量），减少tab切换时的初始构建压力
         viewPager.offscreenPageLimit = 1
         // B1 翻页景深：页面内容随滑动缩放/淡入淡出，页内日期栏做反向视差
         viewPager.setPageTransformer(weekPageDepthTransformer)
 
-        // 延迟到下一帧设置 adapter + 当前页，让tab切换动画先完成
-        viewPager.post {
-            viewPager.adapter = adapter
-            setCurrentPageInstant(displayWk - 1)
-        }
+        // 在首次绘制前定位，避免标题先出现，课表区下一帧才填满。
+        viewPager.adapter = adapter
+        setCurrentPageInstant(displayWk - 1)
 
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            private var draggedFrom: Int? = null
+
             override fun onPageSelected(position: Int) {
-                adapter.setCurrentPosition(position)
                 setDisplayWeek(position + 1)
                 updateDateTimeHeader()
-                // B2 切周入场：用户滑动时让新页格子入场；程序化瞬跳直接落终态，保证跟手不闪。
-                if (instantPageJump || viewPager.scrollState == ViewPager2.SCROLL_STATE_IDLE) {
-                    adapter.skipEntranceForCurrent(viewPager, position)
-                    // B1 兜底：程序化跳周不经过 onScrolled，手动把当前页景深复位
+                if (viewPager.scrollState == ViewPager2.SCROLL_STATE_IDLE) {
                     resetCurrentPageDepthTransform()
-                } else {
-                    adapter.playEntranceForCurrent(viewPager, position)
                 }
             }
 
             override fun onPageScrollStateChanged(state: Int) {
+                if (state == ViewPager2.SCROLL_STATE_DRAGGING) draggedFrom = viewPager.currentItem
                 if (state != ViewPager2.SCROLL_STATE_IDLE) return
+                if (draggedFrom != null && draggedFrom != viewPager.currentItem) {
+                    viewPager.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+                draggedFrom = null
                 // B1 兜底：滑动终点后当前页必须完全恢复 scale=1 / alpha=1（含首尾页）
                 resetCurrentPageDepthTransform()
             }
@@ -505,18 +509,10 @@ class ScheduleFragment : Fragment() {
 
     /** 程序化瞬跳周次：瞬跳期间 onPageSelected 不播课程格子入场（滑杆拖动要跟手、不闪） */
     private fun setCurrentPageInstant(position: Int) {
-        instantPageJump = true
         viewPager.setCurrentItem(position.coerceAtLeast(0), false)
-        viewPager.post { instantPageJump = false }
     }
 
-    /**
-     * B1 周视图翻页景深：横向滑动时页面内容（课程格子区）按滑动进度从 1.04 缩到 1.0、
-     * alpha 0.6→1；页内日期栏做 0.35x 反向视差，制造前后两层错位。
-     *
-     * 只写 transform（scale / alpha / translationX），不改 layoutParams；
-     * 落位后由 [resetCurrentPageDepthTransform] 兜底恢复，避免任何页停在缩放/半透明状态。
-     */
+    /** 景深跟随手势，不预隐藏下一周的格子。日期栏仅做轻微视差。 */
     private val weekPageDepthTransformer = ViewPager2.PageTransformer { page, position ->
         val content = WeekPagerAdapter.pageContentView(page)
         val header = WeekPagerAdapter.pageDateHeaderView(page)
@@ -532,7 +528,7 @@ class ScheduleFragment : Fragment() {
         val offset = position.coerceIn(-1f, 1f)
         val depth = abs(offset)
         content?.let {
-            val scale = 1f + PAGE_DEPTH_SCALE_DELTA * depth
+            val scale = 1f - PAGE_DEPTH_SCALE_DELTA * depth
             it.scaleX = scale
             it.scaleY = scale
             it.alpha = 1f - PAGE_DEPTH_ALPHA_DELTA * depth
@@ -555,7 +551,9 @@ class ScheduleFragment : Fragment() {
         val recycler = viewPager.getChildAt(0) as? RecyclerView ?: return
         if (recycler.childCount == 0) {
             // 页面还没完成布局（程序化瞬跳时常见）：下一帧再兜底一次
-            viewPager.post { resetCurrentPageDepthTransform() }
+            viewPager.doOnNextLayout {
+                if (it === viewPager && recycler.childCount > 0) resetCurrentPageDepthTransform()
+            }
             return
         }
         for (i in 0 until recycler.childCount) {
@@ -724,110 +722,59 @@ class ScheduleFragment : Fragment() {
 
         val semesterLabel = SemesterManager.getCurrent()?.label?.takeIf { it.isNotBlank() }
 
-        if (isOverview) {
-            // 总课表：顶栏换成总课表标题 + 条目数（周课表已隐藏，无需刷新日期栏）
-            val weekInfo = if (semesterLabel != null) "总课表 · $semesterLabel" else "总课表"
-            val date = if (overviewFilter == CourseTypeFilter.ALL) {
-                "本学期共 $overviewGroupCount 门课程"
-            } else {
-                "${overviewFilter.label} · 共 $overviewVisibleCount 门"
+        val week = getDisplayWeek()
+        val current = getCurrentWeek()
+        val range = getSemesterRangeStatus()
+        val hasDates = settingsManager.getSemesterStartDate() > 0L
+        val title = if (isOverview) "总课表" else "第 $week 周"
+        val status = when {
+            isOverview -> semesterLabel.orEmpty()
+            !hasDates -> ""
+            range < 0 -> "未开学"
+            range > 0 -> "已结束"
+            week == current -> "本周"
+            else -> semesterLabel.orEmpty()
+        }
+        val subtitle = when {
+            isOverview && overviewFilter == CourseTypeFilter.ALL -> "本学期共 $overviewGroupCount 门课程"
+            isOverview -> "${overviewFilter.label} · 共 $overviewVisibleCount 门"
+            week == current && range == 0 -> listOfNotNull(
+                semesterLabel, dateFormat.format(Calendar.getInstance().time)
+            ).joinToString("  ·  ")
+            else -> {
+                val start = settingsManager.getSemesterStartDate()
+                if (start == 0L) semesterLabel ?: "学期日期未设置"
+                else {
+                    val day = Calendar.getInstance().apply {
+                        timeInMillis = start
+                        add(Calendar.WEEK_OF_YEAR, week - 1)
+                        set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+                    }
+                    val format = SimpleDateFormat("M月d日", Locale.CHINA)
+                    val monday = format.format(day.time)
+                    day.add(Calendar.DAY_OF_MONTH, 6)
+                    "$monday – ${format.format(day.time)}"
+                }
             }
-            setHeaderTexts(weekInfo, date)
-            return
         }
-
-        val cal = Calendar.getInstance()
-        val dateText = dateFormat.format(cal.time)
-        val displayWk = getDisplayWeek()
-        val currentWk = getCurrentWeek()
-
-        val rangeStatus = getSemesterRangeStatus()
-        val weekText = when {
-            rangeStatus < 0 -> "第${displayWk}周 该学期未开始"
-            rangeStatus > 0 -> "第${displayWk}周 该学期已结束"
-            displayWk == currentWk -> "第${displayWk}周 (本周)"
-            else -> "第${displayWk}周"
+        // 先更新内容，再做短位移。连续拖动周次时不排队，也不留下待执行的换字回调。
+        val changed = tvWeekInfo.text.isNotEmpty() && tvWeekInfo.text != title
+        if (tvWeekInfo.text != title) tvWeekInfo.text = title
+        if (tvDate.text != subtitle) tvDate.text = subtitle
+        if (weekStatus.text != status) weekStatus.text = status
+        weekStatus.isVisible = status.isNotEmpty()
+        if (changed && Motion.enabled()) {
+            if (flight.isVisible) {
+                flight.animate().cancel()
+                flight.translationX = Motion.dp(flight, -12f)
+                flight.translationY = Motion.dp(flight, 4f)
+                flight.rotation = -6f
+                flight.animate().translationX(0f).translationY(0f).rotation(0f)
+                    .setDuration(Motion.LONG).setInterpolator(Motion.spring).start()
+            }
+            Motion.enter(tvWeekInfo, duration = Motion.SHORT, fromY = 5f, fromAlpha = 0.6f)
+            Motion.enter(tvDate, duration = Motion.SHORT, fromY = 3f, fromAlpha = 0.65f)
         }
-        val weekInfo = if (semesterLabel != null) "$weekText · $semesterLabel" else weekText
-        setHeaderTexts(weekInfo, dateText)
-    }
-
-    /**
-     * B5 顶部日期 / 周次文字切换：淡出 → 换字 → 淡入，替代翻周瞬间的硬切。
-     *
-     * 快速连续翻周 / 拖动周次滑杆时（上一轮过渡还没结束），直接换字并淡入，
-     * 保证文字跟手；每次切换都会取消上一轮动画并复位透明度，不会残留半透明状态。
-     */
-    private fun setHeaderTexts(weekInfo: String, date: String) {
-        if (!headerTextInitialized || !Motion.enabled()) {
-            headerTextInitialized = true
-            resetHeaderTextTransition()
-            tvWeekInfo.text = weekInfo
-            tvDate.text = date
-            return
-        }
-        if (tvWeekInfo.text == weekInfo && tvDate.text == date) return
-
-        val rapid = headerTransitionActive
-        headerTransitionGeneration++
-        val generation = headerTransitionGeneration
-        headerTransitionActive = true
-        headerAnimHandler.removeCallbacksAndMessages(null)
-        tvWeekInfo.animate().cancel()
-        tvDate.animate().cancel()
-
-        if (rapid) {
-            // 过渡中又换周：立即换字 + 短淡入（拖动滑杆时日期/周次必须实时跟手）
-            tvWeekInfo.text = weekInfo
-            tvDate.text = date
-            fadeInHeaderTexts(generation)
-            return
-        }
-
-        val fadeOut = { view: View ->
-            view.animate()
-                .alpha(0f)
-                .setDuration(HEADER_FADE_OUT_MS)
-                .setInterpolator(Motion.accelerate)
-                .start()
-        }
-        fadeOut(tvWeekInfo)
-        fadeOut(tvDate)
-        headerAnimHandler.postDelayed({
-            if (generation != headerTransitionGeneration) return@postDelayed
-            tvWeekInfo.text = weekInfo
-            tvDate.text = date
-            fadeInHeaderTexts(generation)
-        }, HEADER_FADE_OUT_MS)
-    }
-
-    private fun fadeInHeaderTexts(generation: Int) {
-        val endAction = {
-            if (generation == headerTransitionGeneration) headerTransitionActive = false
-        }
-        tvWeekInfo.animate()
-            .alpha(1f)
-            .setDuration(HEADER_FADE_IN_MS)
-            .setInterpolator(Motion.standard)
-            .withEndAction(endAction)
-            .start()
-        tvDate.animate()
-            .alpha(1f)
-            .setDuration(HEADER_FADE_IN_MS)
-            .setInterpolator(Motion.standard)
-            .start()
-    }
-
-    /** 取消未完成的文字过渡并把透明度复位（避免视图销毁 / 动画取消后停在半透明） */
-    private fun resetHeaderTextTransition() {
-        if (!::tvWeekInfo.isInitialized || !::tvDate.isInitialized) return
-        headerTransitionGeneration++
-        headerTransitionActive = false
-        headerAnimHandler.removeCallbacksAndMessages(null)
-        tvWeekInfo.animate().cancel()
-        tvDate.animate().cancel()
-        tvWeekInfo.alpha = 1f
-        tvDate.alpha = 1f
     }
 
     /** 返回 -1=未开始, 0=进行中, 1=已结束 */
@@ -1148,20 +1095,12 @@ class ScheduleFragment : Fragment() {
         val itemMarginEnd = (12 * density).toInt()
         val blockRadius = (14 * density).toFloat()
 
-        val semesterItems = mutableListOf<View>()
-
-        /**
-         * 重建学期色块列表：刷新选中描边、选中圆点与风景块。
-         * animateEntrance 为 true 时色块初始隐藏，等弹窗展示后波浪式入场；
-         * 切换学期后的重建直接可见。
-         */
-        fun refreshSemesterItems(animateEntrance: Boolean) {
+        fun refreshSemesterItems() {
             val semesters = SemesterManager.getAll()
             val currentSemesterIndex = settingsManager.getCurrentSemesterIndex()
             val courseCounts = CourseDataManager.getInstance(ctx).getSemesterCourseCounts()
 
             llSemesterList.removeAllViews()
-            semesterItems.clear()
 
             // 未绑定教务时学期表是空的：整组隐藏，别留一个空卡片和一个「学期」标题
             sheetView.findViewById<View>(R.id.group_semester).isVisible = semesters.isNotEmpty()
@@ -1178,12 +1117,6 @@ class ScheduleFragment : Fragment() {
                     ).apply { marginEnd = itemMarginEnd }
                     isClickable = true
                     isFocusable = true
-                    if (animateEntrance) {
-                        // 初始隐藏，弹窗展示后按顺序波浪式入场
-                        alpha = 0f
-                        scaleX = 0.85f
-                        scaleY = 0.85f
-                    }
                 }
                 // 不做按压缩放：学期色块在可上下滚动的菜单里，手指按下准备滑动时
                 // 色块先缩小再回弹会显得「粘手」；按下反馈改用圆角水波纹，
@@ -1351,7 +1284,6 @@ class ScheduleFragment : Fragment() {
                                     adapter.setContentVisibility(appliedShowClassroom, appliedShowTeacher)
                                     adapter.setBorderColor(appliedBorderColor)
                                     adapter.setBorderFollowCourse(appliedBorderFollowCourse)
-                                    adapter.setCurrentPosition(0)
                                     // 刚导入完才有学期开始日期，日期栏要按新日期渲染
                                     syncWeekContextToAdapter()
                                     viewPager.adapter = adapter
@@ -1377,29 +1309,27 @@ class ScheduleFragment : Fragment() {
                                     }
                                     // 菜单还开着：错误显示在菜单里，用户能立刻看到原因
                                     showMenuError("获取课表失败：${e.message ?: "网络异常"}")
-                                    refreshSemesterItems(animateEntrance = false)
+                                    refreshSemesterItems()
                                 }
                             }
                         }
                     } else {
                         // 本地已有课表，直接同步菜单状态
                         refreshWeekSlider()
-                        refreshSemesterItems(animateEntrance = false)
+                        refreshSemesterItems()
                     }
                 }
 
                 llSemesterList.addView(item)
-                semesterItems.add(item)
             }
         }
 
-        refreshSemesterItems(animateEntrance = true)
+        refreshSemesterItems()
 
         // 注册色块刷新回调：全局 loading 状态切换时（如刷新按钮触发）同步菜单色块
-        menuSemesterRefresher = { refreshSemesterItems(animateEntrance = false) }
+        menuSemesterRefresher = { refreshSemesterItems() }
 
         // ── 外观：折叠分组（标题行常驻，点开才展开控件；展开状态记忆在设置里） ──
-        val groupAppearance = sheetView.findViewById<View>(R.id.group_schedule_appearance)
         val rowAppearanceHeader = sheetView.findViewById<View>(R.id.row_appearance_header)
         val ivAppearanceArrow = sheetView.findViewById<ImageView>(R.id.iv_appearance_arrow)
         val appearanceContent =
@@ -1407,42 +1337,9 @@ class ScheduleFragment : Fragment() {
         val initiallyExpanded = settingsManager.isScheduleMenuAppearanceExpanded()
         appearanceContent.isVisible = initiallyExpanded
         ivAppearanceArrow.rotation = if (initiallyExpanded) 180f else 0f
-        // 入场前先隐藏，等弹窗展示后再淡入，避免 show() 瞬间闪一下
-        groupAppearance.alpha = 0f
         ScheduleAppearanceControls.bind(sheetView, ctx, this)
 
-        // 弹窗展示后，学期色块按顺序波浪式入场（保留原有波浪；系统关闭动画时直接落终态）
-        dialog.setOnShowListener {
-            if (!Motion.enabled()) {
-                semesterItems.forEach {
-                    it.alpha = 1f
-                    it.scaleX = 1f
-                    it.scaleY = 1f
-                }
-                groupAppearance.alpha = 1f
-                return@setOnShowListener
-            }
-            llSemesterList.post {
-                semesterItems.forEachIndexed { i, v ->
-                    v.animate()
-                        .alpha(1f)
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setStartDelay(i * 55L)
-                        .setDuration(240)
-                        .setInterpolator(OvershootInterpolator(1.05f))
-                        .start()
-                }
-                // 课表外观分组与色块同时淡入（整行较宽，只做透明度不做缩放，免得像弹一下）
-                groupAppearance.animate()
-                    .alpha(1f)
-                    .setDuration(240)
-                    .start()
-            }
-        }
-
         // ── 组装容器 ──
-        dialog.setContentView(sheetView)
         // B8：遮罩用系统 dim 层逐帧渐变（窗口配置见 SheetWindow），内容层不再叠自绘遮罩
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -1450,27 +1347,13 @@ class ScheduleFragment : Fragment() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        (sheetView.parent as? ViewGroup)?.removeView(sheetView)
 
         // ── 高度：固定按「折叠态」量一次，展开外观也不改变菜单高度，只让内容在菜单内下滑 ──
         // 菜单高度始终按折叠态内容决定（最多 85% 屏高）：外观分组展开后只是滚动区变长，
         // 不把整个弹层继续撑高，避免展开时盖住更多课表。
         val metrics = ctx.resources.displayMetrics
         // 弹窗是整屏的：底部系统手势条会压住弹层最后一排内容，给根布局补上底部内边距。
-        val navigationBarBottom = ViewCompat
-            .getRootWindowInsets(requireActivity().window.decorView)
-            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        if (navigationBarBottom > 0) {
-            // 窗口现在铺到手势条下面：容器底部留出导航条高度，弹层整体抬到手势条上方
-            // （与「窗口被系统缩到导航条以上」时的视觉位置一致）
-            container.setPadding(0, 0, 0, navigationBarBottom)
-            sheetView.setPadding(
-                sheetView.paddingLeft,
-                sheetView.paddingTop,
-                sheetView.paddingRight,
-                navigationBarBottom
-            )
-        }
+        SheetWindow.applyNavigationBarInset(sheetView, ctx)
         // 量高度时临时收起外观控件：展开态（含记忆上次展开）也按折叠高度开菜单，
         // 展开后的控件在滚动区里向下排，由用户下滑查看。
         val appearanceExpandedBeforeMeasure = appearanceContent.isVisible
@@ -1504,12 +1387,12 @@ class ScheduleFragment : Fragment() {
                 .withEndAction { dialog.dismiss() }
                 .start()
             ValueAnimator.ofFloat(
-                com.cherry.wakeupschedule.ui.component.SheetWindow.currentDim(dialog), 0f
+                SheetWindow.currentDim(dialog), 0f
             ).apply {
                 duration = MENU_EXIT_MS
                 interpolator = Motion.accelerate
                 addUpdateListener {
-                    com.cherry.wakeupschedule.ui.component.SheetWindow.setDim(
+                    SheetWindow.setDim(
                         dialog, it.animatedValue as Float
                     )
                 }
@@ -1517,7 +1400,7 @@ class ScheduleFragment : Fragment() {
             }
         }
         dismissMenuAnimated = { playMenuExit() }
-        // 返回键也走同一套退场动画（系统默认返回是瞬时消失，会和入场动画手感不一致）
+        SheetWindow.bindHandle(sheetView, { menuClosing }, ::playMenuExit)
         dialog.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                 playMenuExit()
@@ -1530,6 +1413,8 @@ class ScheduleFragment : Fragment() {
         rowAppearanceHeader.setOnClickListener {
             val expanded = !appearanceContent.isVisible
             appearanceContent.isVisible = expanded
+            if (expanded) Motion.enter(appearanceContent, duration = Motion.SHORT, fromY = -8f)
+            rowAppearanceHeader.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             ivAppearanceArrow.animate()
                 .rotation(if (expanded) 180f else 0f)
                 .setDuration(180)
@@ -1549,18 +1434,27 @@ class ScheduleFragment : Fragment() {
         sheetView.translationY = sheetHeight.toFloat()
 
         // 窗口铺满整屏（含状态栏/手势条），自绘遮罩才能盖住系统栏区域
-        com.cherry.wakeupschedule.ui.component.SheetWindow.configure(dialog)
+        SheetWindow.configure(dialog)
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(true)
         dialog.show()
 
+        // 学期选项跟随菜单一起滑入，保留首帧内容，避免先出现空白卡片。
+        for (index in 0 until llSemesterList.childCount) {
+            Motion.enter(
+                llSemesterList.getChildAt(index),
+                delay = index.coerceAtMost(Motion.STAGGER_MAX_ITEMS) * Motion.STAGGER_STEP,
+                fromScale = 0.92f, fromY = 6f, fromAlpha = 0.65f
+            )
+        }
+
         // B8 入场：遮罩 alpha 渐显 + 底部弹层自下滑入
         if (Motion.enabled()) {
-            ValueAnimator.ofFloat(0f, com.cherry.wakeupschedule.ui.component.SheetWindow.DIM_AMOUNT).apply {
+            ValueAnimator.ofFloat(0f, SheetWindow.DIM_AMOUNT).apply {
                 duration = Motion.MEDIUM
                 interpolator = Motion.standard
                 addUpdateListener {
-                    com.cherry.wakeupschedule.ui.component.SheetWindow.setDim(
+                    SheetWindow.setDim(
                         dialog, it.animatedValue as Float
                     )
                 }
@@ -1572,8 +1466,8 @@ class ScheduleFragment : Fragment() {
                 .setInterpolator(Motion.emphasizedDecelerate)
                 .start()
         } else {
-            com.cherry.wakeupschedule.ui.component.SheetWindow.setDim(
-                dialog, com.cherry.wakeupschedule.ui.component.SheetWindow.DIM_AMOUNT
+            SheetWindow.setDim(
+                dialog, SheetWindow.DIM_AMOUNT
             )
             sheetView.translationY = 0f
         }
@@ -1700,6 +1594,7 @@ class ScheduleFragment : Fragment() {
     /** 显示倒计时：文本/可见性没变就不动 View，避免每秒一次无谓的 setText + 重绘 */
     private fun showCountdown(text: String) {
         if (countdownShownVisible != true) {
+            flight.isVisible = false
             tvCountdown.visibility = View.VISIBLE
             countdownShownVisible = true
         }
@@ -1712,6 +1607,7 @@ class ScheduleFragment : Fragment() {
     private fun hideCountdown() {
         if (countdownShownVisible != false) {
             tvCountdown.visibility = View.GONE
+            flight.isVisible = tvCountdown.parent === flight.parent
             countdownShownVisible = false
         }
     }
@@ -1745,8 +1641,6 @@ class ScheduleFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         stopCountdown()
-        // 顶部文字过渡的延迟换字回调必须清掉，避免视图销毁后还去改 text / alpha
-        resetHeaderTextTransition()
     }
 
 }

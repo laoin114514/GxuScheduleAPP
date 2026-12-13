@@ -73,7 +73,7 @@
                             android:layout_height="20dp"
                             android:layout_marginStart="8dp"
                             android:src="@drawable/ic_mtrl_expand_more"
-                            android:tint="?attr/colorOnSurfaceVariant"
+                            app:tint="?attr/colorOnSurfaceVariant"
                             android:contentDescription="@null" />
                     </LinearLayout>
 
@@ -81,6 +81,8 @@
 
                     <LinearLayout
                         android:id="@+id/btn_query"
+                        android:minHeight="48dp"
+                        android:background="@drawable/bg_query_action"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
@@ -95,7 +97,7 @@
                             android:layout_height="18dp"
                             android:layout_marginEnd="8dp"
                             android:src="@drawable/ic_mtrl_search"
-                            android:tint="?attr/colorOnPrimary"
+                            app:tint="?attr/colorOnPrimary"
                             android:contentDescription="@null" />
 
                         <TextView

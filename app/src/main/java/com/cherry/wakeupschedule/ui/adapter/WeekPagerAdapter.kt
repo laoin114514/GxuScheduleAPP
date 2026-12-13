@@ -1,7 +1,14 @@
 package com.cherry.wakeupschedule.ui.adapter
 
 import android.content.Context
-import android.graphics.Color
+import android.content.res.ColorStateList
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
+import android.text.style.RelativeSizeSpan
+import androidx.core.view.isVisible
+import androidx.core.text.bold
+import androidx.core.text.buildSpannedString
+import androidx.core.text.inSpans
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -9,7 +16,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -30,7 +36,6 @@ import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -42,7 +47,8 @@ import kotlin.math.roundToInt
  */
 class WeekPagerAdapter(
     private val totalWeeks: Int,
-    initialCellHeightDp: Int
+    initialCellHeightDp: Int,
+    var onImport: (() -> Unit)? = null
 ) : RecyclerView.Adapter<WeekPagerAdapter.WeekViewHolder>() {
 
     /** 当前课程格子高度（设计 dp），随「我的 → 外观 → 课表」的设置变化 */
@@ -75,23 +81,8 @@ class WeekPagerAdapter(
 
     private var allCourses: List<Course> = emptyList()
 
-    // ── 课程格子错峰入场状态（B2）────────────────────────────
-    // 三类页位置（adapter position）：
-    // - played：已经播过入场，翻回该周 / 仅外观重绑时不重播；
-    // - pending：数据刚落位，下一次 bind 时播放入场（数据首次可见）；
-    // - armed：预加载出来的相邻页，课程格子先隐藏，成为当前页时再入场（避免"先显示再闪一下"）。
-
-    /** 已播过入场动画的页位置 */
-    private val entrancePlayedWeeks = HashSet<Int>()
-
-    /** 数据落位后等待下一次 bind 播放入场的页位置 */
-    private val entrancePendingWeeks = HashSet<Int>()
-
-    /** 已预隐藏课程格子、等成为当前页时再入场的页位置 */
-    private val entranceArmedWeeks = HashSet<Int>()
-
-    /** 当前页位置（Fragment 翻页时同步进来，bind 靠它区分"可见页"与"预加载页"） */
-    private var currentPosition = 0
+    // 只在新数据第一次展示时错峰入场，预加载的相邻周始终可见。
+    private var entrancePosition: Int? = null
 
     /**
      * 每周预计算的课程分组（过滤「本周有课 + 有固定时间」→ 按重叠分组 → 组内优先级排序）。
@@ -113,60 +104,12 @@ class WeekPagerAdapter(
         allCourses = courses
         // 课程数据变了：按周预计算的筛选/分组结果全部失效（外观设置变化不影响它）
         weekGroupsCache.fill(null)
-        // 数据变了：入场状态全部失效，由 ScheduleFragment 重新 request 当前页（见 applyScheduleCourses）
-        entrancePlayedWeeks.clear()
-        entrancePendingWeeks.clear()
-        entranceArmedWeeks.clear()
+        entrancePosition = null
         notifyDataSetChanged()
     }
 
-    /** 同步当前页位置（Fragment 在选中页变化 / 首次挂载时调用），bind 靠它决定是否预隐藏格子 */
-    fun setCurrentPosition(position: Int) {
-        currentPosition = position
-    }
-
-    /**
-     * 请求让第 [position] 页在下一次绑定时播一次课程格子错峰入场（B2）。
-     * 数据首次落位 / 刷新 / 切学期后由 ScheduleFragment 调用。
-     */
     fun requestEntrance(position: Int) {
-        if (position !in 0 until totalWeeks) return
-        if (!Motion.enabled()) return
-        entrancePlayedWeeks.remove(position)
-        entrancePendingWeeks.add(position)
-    }
-
-    /**
-     * 第 [position] 页成为当前页后，把"预隐藏"的课程格子播放入场（用户翻到新的一周时调用）。
-     * 没被预隐藏过的页（翻回已看过的周）不会重播。
-     */
-    fun playEntranceForCurrent(pager: ViewPager2, position: Int) {
-        if (!Motion.enabled()) return
-        if (position in entrancePlayedWeeks) {
-            entranceArmedWeeks.remove(position)
-            // 兜底：已播过的页被复用/重绑后若残留入场中间态，直接落终态
-            findViewHolder(pager, position)?.showCourseCardsFinal()
-            return
-        }
-        if (position !in entranceArmedWeeks && position !in entrancePendingWeeks) return
-        // 页面还没绑定（快速跳页）时保留状态，等 bind 时再播
-        val holder = findViewHolder(pager, position) ?: return
-        entranceArmedWeeks.remove(position)
-        entrancePendingWeeks.remove(position)
-        entrancePlayedWeeks.add(position)
-        holder.playCourseEntrance()
-    }
-
-    /**
-     * 程序化跳周（周次滑杆拖动 / 切学期）时让目标页直接落终态：
-     * 这几条路径要求"实时跟手"，播入场会看起来一闪一闪。
-     */
-    fun skipEntranceForCurrent(pager: ViewPager2, position: Int) {
-        if (position in entrancePlayedWeeks) return
-        if (position !in entranceArmedWeeks) return
-        entranceArmedWeeks.remove(position)
-        entrancePlayedWeeks.add(position)
-        findViewHolder(pager, position)?.showCourseCardsFinal()
+        if (position in 0 until totalWeeks && Motion.enabled()) entrancePosition = position
     }
 
     /**
@@ -176,60 +119,15 @@ class WeekPagerAdapter(
     fun replayEntranceForCurrent(pager: ViewPager2, position: Int) {
         if (!Motion.enabled()) return
         if (position !in 0 until totalWeeks) return
-        entranceArmedWeeks.remove(position)
-        entrancePendingWeeks.remove(position)
-        val holder = findViewHolder(pager, position) ?: run {
-            // 页面还没绑定：挂成 pending，等下一次 bind 时播
-            entrancePendingWeeks.add(position)
-            return
-        }
-        entrancePlayedWeeks.add(position)
-        holder.playCourseEntrance()
+        val holder = findViewHolder(pager, position)
+        entrancePosition = if (holder == null) position else null
+        holder?.playCourseEntrance()
     }
 
     /** 取某页当前绑定的 ViewHolder（ViewPager2 内部的 RecyclerView 直接按 adapter position 查） */
     private fun findViewHolder(pager: ViewPager2, position: Int): WeekViewHolder? {
         val recycler = pager.getChildAt(0) as? RecyclerView ?: return null
         return recycler.findViewHolderForAdapterPosition(position) as? WeekViewHolder
-    }
-
-    /**
-     * bind 之后的入场状态处理（B2）：
-     * - 当前页 + pending/armed → 立即播放入场（数据刚落位，或该页刚绑成可见页）；
-     * - 预加载的相邻页且没播过 → 预隐藏课程格子，等成为当前页再入场；
-     * - 其他情况保持终态（翻回已看过的周、外观设置重绑等）。
-     */
-    private fun applyEntranceState(holder: WeekViewHolder, position: Int) {
-        if (!Motion.enabled()) {
-            entrancePendingWeeks.remove(position)
-            entranceArmedWeeks.remove(position)
-            entrancePlayedWeeks.add(position)
-            holder.showCourseCardsFinal()
-            return
-        }
-        val pending = entrancePendingWeeks.remove(position)
-        val armed = entranceArmedWeeks.remove(position)
-        if (position == currentPosition) {
-            if (pending || armed) {
-                entrancePlayedWeeks.add(position)
-                holder.playCourseEntrance()
-            } else {
-                // 兜底：该页可能在上一次 bind 时被预隐藏（armed）后状态被清掉，当前页必须是终态
-                holder.showCourseCardsFinal()
-            }
-            return
-        }
-        // 只预隐藏「当前页相邻」的预加载页：跨多周平滑滚动时中途掠过的页不隐藏，
-        // 否则拖动/回本周途中会看到一页页空白格子闪过去
-        if (!pending && abs(position - currentPosition) <= 1 &&
-            position !in entrancePlayedWeeks && holder.hasCourseCards()
-        ) {
-            entranceArmedWeeks.add(position)
-            holder.suppressCourseCards()
-        } else {
-            // 兜底：非当前页且不参与预隐藏时，确保课程格子是终态（防止复用残留 alpha=0）
-            holder.showCourseCardsFinal()
-        }
     }
 
     /**
@@ -309,8 +207,11 @@ class WeekPagerAdapter(
         val week = position + 1
         holder.bind(week, weekCourseGroups(week), cellHeightDp, semesterStartDate, currentWeek,
             showClassroom, showTeacher, borderColor, borderFollowCourse, bottomBlankEnabled,
-            highlightToday)
-        applyEntranceState(holder, position)
+            highlightToday, if (allCourses.isEmpty()) onImport else null)
+        if (entrancePosition == position) {
+            entrancePosition = null
+            holder.playCourseEntrance()
+        }
     }
 
     /**
@@ -338,7 +239,7 @@ class WeekPagerAdapter(
         return holder.itemView
     }
 
-    /** 页面被 ViewPager2 回收复用：先落终态，避免入场/预隐藏的 alpha=0 残留到下一次使用 */
+    /** 页面被 ViewPager2 回收复用：先落终态，避免入场动效残留到下一次使用 */
     override fun onViewRecycled(holder: WeekViewHolder) {
         super.onViewRecycled(holder)
         holder.showCourseCardsFinal()
@@ -375,7 +276,7 @@ class WeekPagerAdapter(
         private val timeAxis: LinearLayout
         private val contentArea: FrameLayout
         private val courseContainer: FrameLayout
-        private val emptyView: LinearLayout
+        private var emptyView: View? = null
         private val bottomSpacer: View
 
         // ── 日期栏 ──
@@ -397,11 +298,10 @@ class WeekPagerAdapter(
         /** 日期栏渲染复用实例，避免每次 bind 重新分配 Calendar / Formatter */
         private val headerCal = Calendar.getInstance()
         private val todayCal = Calendar.getInstance()
-        private val headerDateFormat = SimpleDateFormat("M/d", Locale.getDefault())
+        private val headerDateFormat = SimpleDateFormat("M月d日", Locale.CHINA)
 
         /** 解析主题属性复用的 TypedValue（bind / 时间轴构建里会多次用到，避免每次 new） */
         private val themeTypedValue = android.util.TypedValue()
-        private val slotTypedValue = android.util.TypedValue()
 
         private var axisBuilt = false
         private var builtNodes = 0
@@ -429,7 +329,6 @@ class WeekPagerAdapter(
             contentArea = contentLayout.getChildAt(1) as FrameLayout
             gridBg = contentArea.getChildAt(0) as GridBackgroundView
             courseContainer = contentArea.getChildAt(1) as FrameLayout
-            emptyView = contentArea.getChildAt(2) as LinearLayout
 
             dateViews = arrayOf(
                 R.id.tv_date_1, R.id.tv_date_2, R.id.tv_date_3,
@@ -440,18 +339,29 @@ class WeekPagerAdapter(
 
         /**
          * 渲染本页日期栏（本页 = 第 week 周）。
-         * 学期开始日期未设置（0）时保留布局里的占位文案，与改造前一致。
+         * 未设置学期日期时只显示周几，避免复用旧学期日期。
          * 「今天」仍用蓝框标出；命中时记下 [todayColumnIndex]，
          * 供 [bindTodayColumn] 在「高亮当日」开启时画整列淡底。
          */
         fun bindDateHeader(week: Int, semesterStartDate: Long, currentWeek: Int) {
             todayColumnIndex = -1
-            if (semesterStartDate == 0L) return
+            val weekdays = "一二三四五六日"
+            if (semesterStartDate == 0L) {
+                yearView.text = "节次"
+                dateViews.forEachIndexed { index, tv ->
+                    tv.text = weekdays[index].toString()
+                    tv.contentDescription = "星期" + tv.text
+                    tv.background = null
+                    tv.setTextColor(themeColor(com.google.android.material.R.attr.colorOnSurface))
+                }
+                return
+            }
 
             headerCal.timeInMillis = semesterStartDate
             headerCal.add(Calendar.WEEK_OF_YEAR, week - 1)
             headerCal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-            yearView.text = headerCal.get(Calendar.YEAR).toString()
+            yearView.text = headerCal.get(Calendar.YEAR).toString() + "\n" +
+                    (headerCal.get(Calendar.MONTH) + 1) + "月"
 
             val today = todayCal
             // 复用同一个 Calendar，只更新时间；取到的年月日与每次新建实例完全一致
@@ -464,10 +374,20 @@ class WeekPagerAdapter(
             val isCurrentWeek = week == currentWeek
 
             dateViews.forEachIndexed { index, tv ->
-                tv.text = headerDateFormat.format(headerCal.time)
+                val day = headerCal.get(Calendar.DAY_OF_MONTH)
+                val number = if (index > 0 && day == 1) {
+                    (headerCal.get(Calendar.MONTH) + 1).toString() + "/1"
+                } else day.toString()
+                tv.text = buildSpannedString {
+                    append(weekdays[index])
+                    append('\n')
+                    inSpans(RelativeSizeSpan(1.26f)) { bold { append(number) } }
+                }
                 val isToday = isCurrentWeek &&
                         headerCal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) &&
                         headerCal.get(Calendar.YEAR) == today.get(Calendar.YEAR)
+                tv.contentDescription = (if (isToday) "今天，" else "") +
+                        headerDateFormat.format(headerCal.time) + "，星期" + weekdays[index]
                 if (isToday) {
                     tv.setBackgroundResource(R.drawable.bg_date_selected)
                     // 颜色没变不重设：setTextColor(int) 每次都会新建 ColorStateList
@@ -490,7 +410,7 @@ class WeekPagerAdapter(
         fun bindTodayColumn(highlightToday: Boolean, cellWidthPx: Float) {
             if (cellWidthPx > 0f) lastCellWidthPx = cellWidthPx
             val show = highlightToday && todayColumnIndex >= 0 &&
-                    emptyView.visibility != View.VISIBLE && lastCellWidthPx > 0f
+                    scrollView.isVisible && lastCellWidthPx > 0f
             if (!show) {
                 (todayColumnView.parent as? ViewGroup)?.removeView(todayColumnView)
                 return
@@ -537,7 +457,8 @@ class WeekPagerAdapter(
             borderColor: Int,
             borderFollowCourse: Boolean,
             bottomBlankEnabled: Boolean,
-            highlightToday: Boolean
+            highlightToday: Boolean,
+            onImport: (() -> Unit)? = null
         ) {
             // 复用页时先复位上一轮的翻页景深（缩放/透明度/日期栏视差），避免继承残留状态
             resetPageDepthTransform(itemView)
@@ -548,6 +469,31 @@ class WeekPagerAdapter(
             courseCards.clear()
 
             val ctx = itemView.context
+            // 空状态用可视区域居中，避免节次轴把绑定入口挤到屏幕之外。
+            scrollView.isVisible = groups.isNotEmpty()
+            if (groups.isEmpty()) {
+                courseContainer.removeAllViews()
+                // 只在遇到空周时创建插画和导入按钮，翻到有课的周无需加载。
+                val root = itemView as ViewGroup
+                val empty = emptyView ?: LayoutInflater.from(ctx)
+                    .inflate(R.layout.view_empty_week, root, false).also {
+                        root.addView(it)
+                        emptyView = it
+                    }
+                empty.isVisible = true
+                empty.findViewById<TextView>(R.id.empty_title).setText(
+                    if (onImport == null) R.string.empty_week else R.string.empty_welcome
+                )
+                empty.findViewById<TextView>(R.id.empty_hint).setText(
+                    if (onImport == null) R.string.empty_week_hint else R.string.tools_hero_subtitle
+                )
+                empty.findViewById<View>(R.id.import_schedule).apply {
+                    isVisible = onImport != null
+                    setOnClickListener { onImport?.invoke() }
+                }
+                return
+            }
+            emptyView?.isVisible = false
             val timeTable = TimeTableManager.getInstance(ctx)
             val maxNodes = timeTable.getMaxNodes()
             val density = ctx.resources.displayMetrics.density
@@ -555,12 +501,12 @@ class WeekPagerAdapter(
             val cellHeight = (cellHeightDp * density).roundToInt()
 
             // ── 网格背景 + 时间轴（只构建一次，或节点数/格子高度变化时重建） ──
-            // 网格背景的配置合并进这个分支：旧实现每次 bind 都重设一遍 gridColor，
-            // 而它的 setter 会无条件 invalidate 整页，纯属白重绘（7158991 版本来就不画网格线）
             if (!axisBuilt || builtNodes != maxNodes || builtCellHeight != cellHeight) {
                 gridBg.rowCount = maxNodes
-                gridBg.columnCount = 7
-                gridBg.gridColor = Color.TRANSPARENT
+                gridBg.columnCount = 1 // 只提供水平节次引导线
+                gridBg.gridColor = ColorUtils.setAlphaComponent(
+                    themeColor(com.google.android.material.R.attr.colorOnSurface), 20
+                )
 
                 timeAxis.removeAllViews()
                 val slots = timeTable.getTimeSlots()
@@ -573,15 +519,6 @@ class WeekPagerAdapter(
                 builtNodes = maxNodes
                 builtCellHeight = cellHeight
             }
-
-            // ── 空状态 ──
-            // groups 已在 adapter 层按周预计算：「本周有课 + 有固定时间」且已分好重叠组
-            if (groups.isEmpty()) {
-                emptyView.visibility = View.VISIBLE
-                courseContainer.removeAllViews()
-                return
-            }
-            emptyView.visibility = View.GONE
 
             // ── 同步计算 cell 宽度（时间轴宽度与日期栏占位列同源） ──
             val timeAxisWidth = ctx.resources.getDimensionPixelSize(R.dimen.time_axis_width)
@@ -609,19 +546,16 @@ class WeekPagerAdapter(
             val cellWidth = contentWidth / 7f
             // 「高亮当日」（写死常开）：当日列淡底垫在卡片之下（clear 后第 0 位，先于卡片循环）
             bindTodayColumn(highlightToday, cellWidth)
-            val textColor = Color.WHITE
             val colors = courseColors
-            // 深色模式 / 透明度只取决于主题，提到循环外（旧实现每个重叠分组都重新读一遍配置）
-            val alpha = if (ThemeManager.isDarkMode(ctx)) 191 else 128
+            val palette = ThemeManager.currentPalette(ctx)
 
             for (sorted in groups) {
                 // 组内已按优先级排序：第 0 个就是主课程（决定颜色/位置）
                 val primary = sorted[0]
 
                 val ci = if (primary.color > 0) (primary.color - 1) % colors.size else 0
-                val bgColor = ColorUtils.setAlphaComponent(colors[ci], alpha)
-                // 描边：跟随课程色时取该课不透明课程色（填充仍是半透明，实色描边轮廓清晰）；
-                // 否则用「课表外观 → 边框颜色」的自定义色（默认半透明白）
+                val bgColor = palette.courseSurface(colors[ci])
+                val textColor = palette.courseText(colors[ci])
                 val strokeColor = if (borderFollowCourse) colors[ci] else borderColor
 
                 val rowStart = (primary.startTime - 1).coerceIn(0, maxNodes - 1)
@@ -636,15 +570,17 @@ class WeekPagerAdapter(
 
                 val cardBg = GradientDrawable().apply {
                     setColor(bgColor)
-                    cornerRadius = 14f
-                    setStroke((2 * density).toInt(), strokeColor)
+                    cornerRadius = 10 * density
+                    setStroke(density.roundToInt(), strokeColor)
                 }
 
                 val card = FrameLayout(ctx).apply {
                     layoutParams = FrameLayout.LayoutParams(cardW, cardH).apply {
                         setMargins(leftMargin, topMargin, 0, 0)
                     }
-                    background = cardBg
+                    background = RippleDrawable(
+                        ColorStateList.valueOf(ColorUtils.setAlphaComponent(textColor, 38)), cardBg, null
+                    )
                     setOnClickListener { v ->
                         // 入场还没播完就被点击：先落到终态，避免 pulse 取消入场动画后
                         // 卡片停在半透明/位移未归零（列表复用安全）
@@ -668,10 +604,12 @@ class WeekPagerAdapter(
                 }
 
                 // 课程名恒显示；教室/教师按「课表外观 → 课程内容」的开关取舍，空值本来就跳过
-                val label = buildString {
-                    append(primary.name)
-                    if (showClassroom && primary.classroom.isNotBlank()) append('\n').append(primary.classroom)
-                    if (showTeacher && primary.teacher.isNotBlank()) append('\n').append(primary.teacher)
+                val label = buildSpannedString {
+                    bold { append(primary.name) }
+                    inSpans(RelativeSizeSpan(0.92f)) {
+                        if (showClassroom && primary.classroom.isNotBlank()) append('\n').append(primary.classroom)
+                        if (showTeacher && primary.teacher.isNotBlank()) append('\n').append(primary.teacher)
+                    }
                 }
 
                 // 调课是按「具体周次」命中的：只有本周这次课被调课才标角标。
@@ -680,22 +618,27 @@ class WeekPagerAdapter(
 
                 val tv = TextView(ctx).apply {
                     text = label
-                    setTextSizeRes(R.dimen.text_label)
+                    includeFontPadding = false
+                    setTextSizeRes(if (cardW >= 51 * density) R.dimen.text_course else R.dimen.text_label)
+                    ellipsize = TextUtils.TruncateAt.END
                     setTextColor(textColor)
                     gravity = Gravity.CENTER
                     // 本周调课：顶部让出角标高度，课程名（及教室/教师行）从角标下方开始，避免被压住。
                     // 卡片足够高时底部补同样 14dp，让文字块仍以卡片中心居中、与同排普通卡基线齐平；
                     // 矮卡片（主要是单节卡）优先保证不压字，底部保持 2dp（补齐会把仅有的文字空间挤没）。
-                    // 本周未调课的卡片保持原来的 (4,2,4,2) 内边距不变
                     val padTopDp = if (adjustedThisWeek) ADJUST_TAG_TEXT_TOP_DP else 2
                     val padBottomDp = if (adjustedThisWeek &&
                         cardH >= ADJUST_TAG_CENTER_MIN_CARD_HEIGHT_DP * density
                     ) ADJUST_TAG_TEXT_TOP_DP else 2
                     setPadding(
-                        (4 * density).toInt(), (padTopDp * density).toInt(),
-                        (4 * density).toInt(), (padBottomDp * density).toInt()
+                        (3 * density).toInt(), (padTopDp * density).toInt(),
+                        (3 * density).toInt(), (padBottomDp * density).toInt()
                     )
-                    setTypeface(Typeface.DEFAULT_BOLD)
+                    val available = cardH - paddingTop - paddingBottom
+                    maxLines = (available / lineHeight).coerceAtLeast(1)
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                 }
                 card.addView(tv)
 
@@ -729,13 +672,6 @@ class WeekPagerAdapter(
             }
         }
 
-        /** 本页是否有课程格子（空课表页没有，不用参与入场） */
-        fun hasCourseCards(): Boolean = courseCards.isNotEmpty()
-
-        /**
-         * B2：课程格子按「行序」（先节次行、再星期列）12ms 步进错峰入场：
-         * scale 0.94→1 + alpha 0→1；超过 [COURSE_ENTRANCE_MAX_ITEMS] 格的直接落终态，避免最后一格等太久。
-         */
         fun playCourseEntrance() {
             if (courseCards.isEmpty()) return
             if (!Motion.enabled()) {
@@ -756,21 +692,11 @@ class WeekPagerAdapter(
                         card,
                         delay = index * COURSE_ENTRANCE_STEP_MS,
                         duration = Motion.ENTRANCE,
-                        fromY = 0f,
+                        fromAlpha = 0.65f,
+                        fromY = 6f,
                         fromScale = COURSE_ENTRANCE_SCALE
                     )
                 }
-            }
-        }
-
-        /** B2：预加载页先把课程格子藏起来（起始态），等成为当前页时再播放入场 */
-        fun suppressCourseCards() {
-            courseCards.forEach { card ->
-                card.animate().cancel()
-                card.alpha = 0f
-                card.scaleX = COURSE_ENTRANCE_SCALE
-                card.scaleY = COURSE_ENTRANCE_SCALE
-                card.translationY = 0f
             }
         }
 
@@ -804,6 +730,9 @@ class WeekPagerAdapter(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
             scrollView.isFillViewport = false
+            emptyView?.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, cellHeightPx * maxNodes
+            )
             contentArea.layoutParams = LinearLayout.LayoutParams(
                 0, cellHeightPx * maxNodes, 1f
             )
@@ -860,35 +789,21 @@ class WeekPagerAdapter(
                 )
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                // 7158991 的原始写法：内边距单位是 px（420dpi 下约 1.5dp），
-                // 时间轴视觉上贴着屏幕左缘，保持该观感不变。
-                setPadding(4, 4, 4, 4)
-
-                addView(TextView(ctx).apply {
-                    text = node.toString()
-                    setTextSizeRes(R.dimen.text_caption)
-                    setTypeface(null, Typeface.BOLD)
-                    ctx.theme.resolveAttribute(
-                        com.google.android.material.R.attr.colorOnSurface, slotTypedValue, true
-                    )
-                    setTextColor(slotTypedValue.data)
-                })
-                addView(TextView(ctx).apply {
-                    text = start?.takeIf { it.isNotBlank() } ?: "--:--"
-                    setTextSizeRes(R.dimen.text_label)
-                    ctx.theme.resolveAttribute(
-                        com.google.android.material.R.attr.colorOnSurfaceVariant, slotTypedValue, true
-                    )
-                    setTextColor(slotTypedValue.data)
-                })
-                addView(TextView(ctx).apply {
-                    text = end?.takeIf { it.isNotBlank() } ?: "--:--"
-                    setTextSizeRes(R.dimen.text_label)
-                    ctx.theme.resolveAttribute(
-                        com.google.android.material.R.attr.colorOnSurfaceVariant, slotTypedValue, true
-                    )
-                    setTextColor(slotTypedValue.data)
-                })
+                fun line(value: String, isNumber: Boolean) {
+                    addView(TextView(ctx).apply {
+                        text = value
+                        includeFontPadding = false
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        setTextSizeRes(if (isNumber) R.dimen.text_caption else R.dimen.text_label)
+                        if (isNumber) setTypeface(null, Typeface.BOLD)
+                        setTextColor(themeColor(if (isNumber) com.google.android.material.R.attr.colorOnSurface
+                            else com.google.android.material.R.attr.colorOnSurfaceVariant))
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                line(node.toString(), true)
+                if (!start.isNullOrBlank()) line(start, false)
+                if (!end.isNullOrBlank()) line(end, false)
             }
         }
 
@@ -930,9 +845,8 @@ class WeekPagerAdapter(
         /** 日期栏上下文（学期开始日期 / 当前周）变化的 payload 标记 */
         private const val PAYLOAD_WEEK_CONTEXT = "week_context"
 
-        /** 课程格子错峰入场：步进 12ms、最多 40 格（超出直接终态）、起始缩放 0.94 */
-        private const val COURSE_ENTRANCE_STEP_MS = 12L
-        private const val COURSE_ENTRANCE_MAX_ITEMS = 40
+        private const val COURSE_ENTRANCE_STEP_MS = 10L
+        private const val COURSE_ENTRANCE_MAX_ITEMS = 12
         private const val COURSE_ENTRANCE_SCALE = 0.94f
 
         /**
@@ -941,7 +855,7 @@ class WeekPagerAdapter(
          */
         fun pageContentView(page: View): View? = (page as? ViewGroup)?.getChildAt(1)
 
-        /** B1 翻页景深：取页根里的日期栏（做 0.35x 反向视差） */
+        /** B1 翻页景深：取页根里的日期栏（做轻微反向视差） */
         fun pageDateHeaderView(page: View): View? = (page as? ViewGroup)?.getChildAt(0)
 
         /**
@@ -986,10 +900,6 @@ class WeekPagerAdapter(
          * 按 ViewHolder 构造时 inflate 一次（不是每次 bind），见 item_date_header。
          */
         private fun buildPageRoot(context: Context): LinearLayout {
-            val density = context.resources.displayMetrics.density
-            // 同一函数内多次解析主题属性，复用同一个 TypedValue 即可（结果立刻取走）
-            val typedValue = android.util.TypedValue()
-
             // 右侧内容区
             val gridBg = GridBackgroundView(context).apply {
                 layoutParams = FrameLayout.LayoutParams(
@@ -1005,47 +915,10 @@ class WeekPagerAdapter(
                 )
             }
 
-            val emptyIcon = ImageView(context).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    (80 * density).toInt(), (80 * density).toInt()
-                ).apply { gravity = Gravity.CENTER }
-                setImageResource(R.drawable.ic_mtrl_calendar_month)
-                alpha = 0.3f
-                context.theme.resolveAttribute(
-                    com.google.android.material.R.attr.colorOnSurfaceVariant, typedValue, true
-                )
-                setColorFilter(typedValue.data)
-            }
-
-            val emptyText = TextView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (16 * density).toInt() }
-                text = "暂无课程"
-                setTextSizeRes(R.dimen.text_subtitle)
-                context.theme.resolveAttribute(
-                    com.google.android.material.R.attr.colorOnSurfaceVariant, typedValue, true
-                )
-                setTextColor(typedValue.data)
-            }
-
-            val emptyLayout = LinearLayout(context).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                visibility = View.GONE
-                addView(emptyIcon)
-                addView(emptyText)
-            }
-
             val contentArea = FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 addView(gridBg)
                 addView(courseContainer)
-                addView(emptyLayout)
             }
 
             val timeAxis = LinearLayout(context).apply {

@@ -51,6 +51,11 @@ abstract class BaseActivity : AppCompatActivity() {
         val content = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
         val root = content.getChildAt(0) ?: return
         PageBackground.apply(root)
+        val light = !ThemeManager.isDarkMode(this)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
     }
 
     override fun attachBaseContext(newBase: Context) {

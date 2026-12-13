@@ -324,6 +324,7 @@ class UpdateService(private val context: Context) {
         val dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_update, null)
 
         val tvVersionInfo = dialogView.findViewById<TextView>(R.id.tv_version_info)
+        val notesContainer = dialogView.findViewById<android.view.View>(R.id.notes_container)
         val webViewNotes = dialogView.findViewById<WebView>(R.id.webview_notes)
         val btnUpdateNow = dialogView.findViewById<TextView>(R.id.btn_update_now)
         val btnLater = dialogView.findViewById<TextView>(R.id.btn_later)
@@ -385,9 +386,8 @@ class UpdateService(private val context: Context) {
             if (contentPx > 0) {
                 val target = (contentPx * density).toInt()
                     .coerceIn(minNotesHeight, maxNotesHeight)
-                if (webViewNotes.layoutParams.height != target) {
-                    webViewNotes.layoutParams = webViewNotes.layoutParams.apply { height = target }
-                    webViewNotes.requestLayout()
+                if (notesContainer.layoutParams.height != target) {
+                    notesContainer.layoutParams = notesContainer.layoutParams.apply { height = target }
                 }
                 Log.d(TAG, "update notes height: content=$contentPx -> ${target / density}dp")
             } else if (attempt < 10) {
