@@ -91,6 +91,7 @@ object SchedulePageDetailDialog {
             com.google.android.material.R.attr.colorSurfaceContainer, typedValue, true
         )
         sheetBg.setColor(typedValue.data)
+        val palette = com.cherry.wakeupschedule.ui.theme.ThemeManager.currentPalette(context)
         sheetView.background = sheetBg
 
         val primary = courses.first()
@@ -115,7 +116,9 @@ object SchedulePageDetailDialog {
             } else {
                 visibility = View.VISIBLE
                 text = category
-                setTextColor(courseColor)
+                setTextColor(palette.labelInk(courseColor, ColorUtils.compositeColors(
+                    ColorUtils.setAlphaComponent(courseColor, 38), typedValue.data
+                )))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 6 * density
