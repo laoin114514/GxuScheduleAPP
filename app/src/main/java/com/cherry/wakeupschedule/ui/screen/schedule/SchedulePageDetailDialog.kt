@@ -6,7 +6,6 @@ import android.app.Dialog
 import android.content.Context
 import com.cherry.wakeupschedule.ui.component.SheetWindow
 import android.content.Intent
-import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -93,14 +92,12 @@ object SchedulePageDetailDialog {
         val courseColor = if (courseColors.isEmpty()) 0
             else courseColors[if (primary.color > 0) (primary.color - 1) % courseColors.size else 0]
 
-        val palette = ThemeManager.currentPalette(context)
         // ── 头部：课程色头像（取课程名首字） ──
         sheetView.findViewById<TextView>(R.id.iv_detail_avatar)?.apply {
             text = primary.name.trim().take(1).ifEmpty { "课" }
-            setTextColor(palette.courseText(courseColor))
             background = GradientDrawable().apply {
                 cornerRadius = 16 * density
-                setColor(palette.courseSurface(courseColor))
+                setColor(courseColor)
             }
         }
 
@@ -113,11 +110,11 @@ object SchedulePageDetailDialog {
             } else {
                 visibility = View.VISIBLE
                 text = category
-                setTextColor(palette.courseText(courseColor))
+                setTextColor(courseColor)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 6 * density
-                    setColor(palette.courseSurface(courseColor))
+                    setColor(ColorUtils.setAlphaComponent(courseColor, 38))
                 }
             }
         }

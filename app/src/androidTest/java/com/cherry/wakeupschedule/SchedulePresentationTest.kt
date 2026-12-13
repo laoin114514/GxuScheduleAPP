@@ -8,14 +8,21 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.descendants
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.Espresso.pressBack
+import androidx.test.espresso.matcher.RootMatchers.withDecorView
+import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.cherry.wakeupschedule.model.Course
 import com.cherry.wakeupschedule.ui.adapter.WeekPagerAdapter
+import com.cherry.wakeupschedule.ui.screen.schedule.CourseOverviewAdapter
+import com.cherry.wakeupschedule.ui.screen.schedule.CourseOverviewGroup
+import com.cherry.wakeupschedule.ui.screen.schedule.SchedulePageDetailDialog
 import com.cherry.wakeupschedule.ui.theme.M3ColorPalette
 import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Calendar
@@ -45,13 +52,52 @@ class SchedulePresentationTest {
     }
 
     @Test
-    fun courseBadgeTextHasContrastInEveryPalette() {
-        for (palette in M3ColorPalette.LIGHT_PALETTES + M3ColorPalette.DARK_PALETTES) {
-            for (color in ThemeManager.getCourseColors()) {
-                val ratio = ColorUtils.calculateContrast(palette.courseText(color), palette.courseSurface(color))
-                assertTrue("${palette.name} night=${palette.isDark}, color=$color, contrast=$ratio", ratio >= 4.5)
+    fun recycledOverviewAndDetailsUseOriginalCourseColors() {
+        val colors = ThemeManager.getCourseColors()
+        val course = Course(
+            name = "示例课", teacher = "王老师", classroom = "101",
+            dayOfWeek = 2, startTime = 1, endTime = 2, weekBitmap = 1L,
+            courseCategory = "专业核心", color = 3
+        )
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val adapter = CourseOverviewAdapter()
+                val holder = adapter.onCreateViewHolder(FrameLayout(activity), 0)
+                val avatar = holder.itemView.findViewById<TextView>(R.id.iv_course_avatar)
+                for (index in colors.indices) {
+                    val groups = CourseOverviewGroup.build(listOf(course.copy(color = index + 1)))
+                    holder.bind(groups.single(), colors)
+                    assertCourseColors(avatar, Color.WHITE, colors[index])
+                }
+                holder.itemView.performClick()
             }
+            checkDetailColors(colors.last())
+            pressBack()
+            scenario.onActivity { activity ->
+                SchedulePageDetailDialog.show(
+                    activity, listOf(course), colors, SchedulePageDetailDialog.Source.WEEK, 1
+                )
+            }
+            checkDetailColors(colors[course.color - 1])
+            pressBack()
         }
+    }
+
+    private fun checkDetailColors(color: Int) {
+        val detail = withDecorView(hasDescendant(withId(R.id.iv_detail_avatar)))
+        onView(withId(R.id.iv_detail_avatar)).inRoot(detail).check { view, error ->
+            if (error != null) throw error
+            assertCourseColors(view as TextView, Color.WHITE, color)
+        }
+        onView(withId(R.id.tv_detail_category)).inRoot(detail).check { view, error ->
+            if (error != null) throw error
+            assertCourseColors(view as TextView, color, ColorUtils.setAlphaComponent(color, 38))
+        }
+    }
+
+    private fun assertCourseColors(view: TextView, foreground: Int, background: Int) {
+        assertEquals(foreground, view.currentTextColor)
+        assertEquals(background, (view.background as GradientDrawable).color?.defaultColor)
     }
 
     @Test

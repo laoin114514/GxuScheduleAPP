@@ -64,13 +64,6 @@ data class M3ColorPalette(
     fun scheduleBlock(color: Int): Int =
         ColorUtils.setAlphaComponent(color, if (isDark) 191 else 128)
 
-    /** 总览与详情中的头像和标签使用不透明底色。 */
-    fun courseSurface(color: Int): Int =
-        mix(surface, color, if (isDark) 0.29f else 0.23f)
-
-    fun courseText(color: Int): Int =
-        mix(onSurface, color, if (isDark) 0.13f else 0.29f)
-
     private fun mix(base: Int, tint: Int, amount: Float): Int =
         ColorUtils.blendARGB(base, tint, amount)
 

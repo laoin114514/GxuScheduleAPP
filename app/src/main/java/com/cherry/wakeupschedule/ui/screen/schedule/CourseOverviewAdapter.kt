@@ -10,7 +10,6 @@ import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.motion.Motion
-import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.google.android.material.color.MaterialColors
 
 /**
@@ -86,10 +85,7 @@ class CourseOverviewAdapter : RecyclerView.Adapter<CourseOverviewAdapter.GroupVi
             val ctx = itemView.context
 
             avatar.text = group.name.trim().take(1).ifEmpty { "课" }
-            val palette = ThemeManager.currentPalette(ctx)
-            val color = courseColor(group, courseColors)
-            avatarBg.setColor(palette.courseSurface(color))
-            avatar.setTextColor(palette.courseText(color))
+            avatarBg.setColor(courseColor(group, courseColors))
 
             name.text = group.name
             teacher.text = group.teachers.ifBlank { "未知" }
