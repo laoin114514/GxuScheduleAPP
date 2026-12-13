@@ -124,7 +124,8 @@ class AppearanceActivity : BaseActivity() {
         val primary = themeColor(com.google.android.material.R.attr.colorPrimary)
 
         names.forEachIndexed { index, name ->
-            val palette = M3ColorPalette.LIGHT_PALETTES[index]
+            val palette = if (ThemeManager.isDarkMode(this)) M3ColorPalette.DARK_PALETTES[index]
+                else M3ColorPalette.LIGHT_PALETTES[index]
             val isSelected = index == current
 
             val item = LinearLayout(this).apply {
