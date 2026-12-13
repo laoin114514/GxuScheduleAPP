@@ -30,6 +30,20 @@ import java.util.Calendar
 @RunWith(AndroidJUnit4::class)
 class SchedulePresentationTest {
     @Test
+    fun detailLabelContrastAcrossAllThemes() {
+        for (palette in M3ColorPalette.LIGHT_PALETTES + M3ColorPalette.DARK_PALETTES) {
+            for (color in ThemeManager.getCourseColors()) {
+                val surface = ColorUtils.compositeColors(
+                    ColorUtils.setAlphaComponent(color, 38), palette.surfaceContainer
+                )
+                val ink = palette.labelInk(color, surface)
+                org.junit.Assert.assertTrue(ColorUtils.calculateContrast(ink, surface) >= 4.5)
+                if (ColorUtils.calculateContrast(color, surface) >= 4.5) assertEquals(color, ink)
+            }
+        }
+    }
+
+    @Test
     fun weeklyScheduleUsesTranslucentColorsAndDiagonalGradient() {
         for (palette in M3ColorPalette.LIGHT_PALETTES + M3ColorPalette.DARK_PALETTES) {
             val gradient = PageBackground.scheduleGradient(palette)
@@ -91,7 +105,11 @@ class SchedulePresentationTest {
         }
         onView(withId(R.id.tv_detail_category)).inRoot(detail).check { view, error ->
             if (error != null) throw error
-            assertCourseColors(view as TextView, color, ColorUtils.setAlphaComponent(color, 38))
+            val label = view as TextView
+            val palette = ThemeManager.currentPalette(label.context)
+            val tint = ColorUtils.setAlphaComponent(color, 38)
+            val surface = ColorUtils.compositeColors(tint, palette.surfaceContainer)
+            assertCourseColors(label, palette.labelInk(color, surface), tint)
         }
     }
 
