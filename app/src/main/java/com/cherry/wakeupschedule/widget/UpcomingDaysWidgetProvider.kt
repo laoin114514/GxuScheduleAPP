@@ -128,6 +128,8 @@ class UpcomingDaysWidgetProvider : AppWidgetProvider() {
 
     private fun buildRemoteViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_upcoming_days)
+        views.setTextColor(R.id.tv_widget_date, widgetAccent(context))
+        views.setTextColor(R.id.tv_today_label, widgetAccent(context))
         try {
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
         } catch (e: Exception) { e.printStackTrace() }

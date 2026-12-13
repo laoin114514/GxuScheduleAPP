@@ -114,6 +114,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
         if (appWidgetIds.isNotEmpty()) {
             // 各实例内容完全一致：只构建一份 RemoteViews，一次 IPC 批量下发
             val views = RemoteViews(context.packageName, R.layout.widget_next_course)
+            views.setTextColor(R.id.tv_next_day, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             updateWidgetContent(context, views)
             appWidgetManager.updateAppWidget(appWidgetIds, views)
@@ -263,7 +264,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
         } else {
             views.setViewVisibility(ids.badge, View.VISIBLE)
             views.setTextViewText(ids.badge, state.badge)
-            views.setTextColor(ids.badge, context.getColor(R.color.widget_accent))
+            views.setTextColor(ids.badge, widgetAccent(context))
         }
         if (state.timeText == null) {
             views.setViewVisibility(ids.time, View.GONE)

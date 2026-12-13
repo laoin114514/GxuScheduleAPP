@@ -587,7 +587,7 @@ class MinimalWidgetProvider : AppWidgetProvider() {
             if (countdownFormat != null) (calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)).toString()
             else ""
         val signature = listOf(
-            dayKey.toString(), nightMode.toString(),
+            dayKey.toString(), nightMode.toString(), widgetAccent(context).toString(),
             classStatusVisible.toString(), inClass.toString(),
             courseLabel, courseTimeText ?: "", classroom, teacher,
             countdownTargetMinutes.toString(), countdownFormat ?: "", countdownText ?: "",
@@ -657,6 +657,8 @@ class MinimalWidgetProvider : AppWidgetProvider() {
 
         try {
             val views = RemoteViews(context.packageName, R.layout.widget_minimal)
+            views.setTextColor(R.id.chronometer_countdown, widgetAccent(context))
+            views.setTextColor(R.id.tv_countdown, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             renderContent(context, views, content, currentTimeSeconds)
             AppWidgetManager.getInstance(context).updateAppWidget(staleIds, views)
@@ -758,7 +760,7 @@ class MinimalWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.tv_class_status, if (inClass) "上课中" else "当前无课")
         views.setTextColor(
             R.id.tv_class_status,
-            context.getColor(if (inClass) R.color.widget_accent else R.color.widget_text_weak)
+            if (inClass) widgetAccent(context) else context.getColor(R.color.widget_text_weak)
         )
     }
 

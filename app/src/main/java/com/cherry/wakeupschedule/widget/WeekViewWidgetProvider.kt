@@ -167,6 +167,7 @@ class WeekViewWidgetProvider : AppWidgetProvider() {
 
     private fun buildRemoteViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_week_view)
+        views.setTextColor(R.id.tv_week_number, widgetAccent(context))
         views.setOnClickPendingIntent(
             R.id.widget_container,
             PendingIntent.getActivity(

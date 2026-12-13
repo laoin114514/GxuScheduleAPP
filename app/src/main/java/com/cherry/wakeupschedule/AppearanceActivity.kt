@@ -171,6 +171,7 @@ class AppearanceActivity : BaseActivity() {
                 if (index == current) return@setOnClickListener
                 pulseSelection(item)
                 ThemeManager.setPaletteIndex(index, this)
+                com.cherry.wakeupschedule.widget.ScheduleWidgetUpdateService.triggerUpdate(applicationContext)
                 recreate()
             }
             container.addView(item)
