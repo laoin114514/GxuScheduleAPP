@@ -45,9 +45,9 @@ class AboutActivity : BaseActivity() {
         setupPageHeader(toolbar, "关于")
         // 测试版在版本号后标注渠道，避免测试者把 beta 当成正式版反馈问题
         tvVersion.text = if (BuildConfig.APP_CHANNEL == "beta") {
-            "版本: ${BuildConfig.VERSION_NAME} · ${getString(R.string.about_beta_badge)}"
+            "v${BuildConfig.VERSION_NAME} · ${getString(R.string.about_beta_badge)}"
         } else {
-            "版本: ${BuildConfig.VERSION_NAME}"
+            "v${BuildConfig.VERSION_NAME}"
         }
 
         llCheckUpdate.setOnClickListener { updateService.checkForUpdate(showNoUpdateToast = true) }

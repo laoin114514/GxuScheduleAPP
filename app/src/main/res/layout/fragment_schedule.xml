@@ -140,15 +140,26 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- 全部 / 理论课 / 实践课：chip 由 ScheduleFragment 用 createAppChip 填充 -->
-                <LinearLayout
-                    android:id="@+id/ll_overview_filters"
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/overview_filters"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="12dp" />
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_week_status"
+                    app:tabMode="fixed"
+                    app:tabGravity="fill"
+                    app:tabMinWidth="0dp"
+                    app:tabPaddingStart="4dp"
+                    app:tabPaddingEnd="4dp"
+                    app:tabIndicator="@drawable/bg_filter_indicator"
+                    app:tabIndicatorColor="@android:color/transparent"
+                    app:tabIndicatorGravity="stretch"
+                    app:tabIndicatorFullWidth="true"
+                    app:tabIndicatorAnimationMode="elastic"
+                    app:tabIndicatorAnimationDuration="220"
+                    app:tabTextColor="?attr/colorOnSurfaceVariant"
+                    app:tabSelectedTextColor="?attr/colorOnPrimary" />
 
                 <FrameLayout
                     android:layout_width="match_parent"
@@ -195,21 +206,31 @@
 
     </LinearLayout>
 
-    <!-- 回到本周：只在本周之外的周课表显示，箭头指向本周（更早 → 右箭头，更晚 → 左箭头）；
-         总课表模式下随 viewPager 一起隐藏。放在 overlay_loading 之前，加载遮罩会盖住它 -->
-    <com.cherry.wakeupschedule.ui.widget.CircleIconButton
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_back_to_week"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
-        android:src="@drawable/ic_arrow_right"
-        android:contentDescription="回到本周"
-        android:visibility="gone" />
+        android:minHeight="48dp"
+        android:paddingHorizontal="14dp"
+        android:insetTop="2dp"
+        android:insetBottom="2dp"
+        android:elevation="4dp"
+        android:text="@string/back_to_this_week"
+        android:textColor="?attr/colorOnPrimary"
+        android:textSize="@dimen/text_body_small"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:backgroundTint="?attr/colorPrimary"
+        app:iconPadding="4dp"
+        app:iconSize="18dp"
+        app:iconTint="?attr/colorOnPrimary"
+        app:cornerRadius="24dp" />
 
     <!-- 课表加载遮罩：全页覆盖；背景在 ScheduleFragment.onViewCreated 里用
-         PageBackground.bottomColor 设置为 ColorDrawable（浅色/深色自动取对应值），
+         PageBackground.scheduleBottom 设置为 ColorDrawable（浅色/深色自动取对应值），
          与导航栏连成一片无缝表面，消除硬边界；阻断页面点击。
          注意：不要在这里写 android:background="@color/<状态色列表>" —— API <= 29 的
          ResourcesImpl 用字面前缀 "res/color/" 判断颜色资源，夜间变体

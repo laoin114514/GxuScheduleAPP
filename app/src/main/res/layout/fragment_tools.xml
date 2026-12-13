@@ -65,7 +65,6 @@
 
             <ImageButton
                 android:id="@+id/btn_tools_clear"
-                android:enabled="false"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="end|center_vertical"
@@ -103,19 +102,27 @@
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    android:alpha="0.3"
-                    android:src="@drawable/ic_mtrl_search"
-                    app:tint="?attr/colorOnSurfaceVariant" />
+                    android:layout_width="124dp"
+                    android:layout_height="56dp"
+                    android:src="@drawable/art_flight"
+                    android:contentDescription="@null" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:text="未找到相关工具"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
+                    android:layout_marginTop="10dp"
+                    android:text="@string/tools_search_empty"
+                    android:textStyle="bold"
+                    android:textSize="@dimen/text_subtitle"
+                    android:textColor="?attr/colorOnSurface" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_show_all_tools"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/tools_show_all" />
             </LinearLayout>
         </FrameLayout>
 

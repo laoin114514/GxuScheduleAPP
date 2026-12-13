@@ -120,14 +120,22 @@ class ToolsFragment : Fragment() {
         binding.recyclerTools.adapter = adapter
         refresh("")
 
+        var hasQuery = false
         binding.etToolsSearch.addTextChangedListener { text ->
             val filled = !text.isNullOrEmpty()
-            if (filled != binding.btnToolsClear.isEnabled) {
-                binding.btnToolsClear.isEnabled = filled
+            if (filled != hasQuery) {
+                hasQuery = filled
                 Motion.showPop(binding.btnToolsClear, filled)
             }
             binding.recyclerTools.scrollToPosition(0)
             refresh(text?.toString().orEmpty())
+        }
+        binding.btnShowAllTools.setOnClickListener {
+            val input = binding.etToolsSearch
+            input.text.clear()
+            input.clearFocus()
+            requireContext().getSystemService(InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(input.windowToken, 0)
         }
         binding.btnToolsClear.setOnClickListener { binding.etToolsSearch.text.clear() }
         binding.etToolsSearch.setOnEditorActionListener { input, action, _ ->
@@ -253,27 +261,7 @@ class ToolsFragment : Fragment() {
         if (emptyView.visibility == View.VISIBLE) return
         emptyView.visibility = View.VISIBLE
         if (!Motion.enabled()) return
-        val icon = emptyView.getChildAt(0) ?: return
-        val text = emptyView.getChildAt(1) ?: return
-        icon.animate().cancel()
-        icon.scaleX = 0.8f
-        icon.scaleY = 0.8f
-        icon.animate()
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(Motion.ENTRANCE)
-            .setInterpolator(Motion.spring)
-            .start()
-        text.animate().cancel()
-        text.alpha = 0f
-        text.translationY = Motion.dp(text, 8f)
-        text.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setStartDelay(40L)
-            .setDuration(Motion.ENTRANCE)
-            .setInterpolator(Motion.standard)
-            .start()
+        Motion.stagger((0 until emptyView.childCount).map { emptyView.getChildAt(it) }, fromY = 8f)
     }
 
     // ── 课表导出 ────────────────────────────────────────────────

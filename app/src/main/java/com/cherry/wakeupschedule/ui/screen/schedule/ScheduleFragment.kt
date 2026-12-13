@@ -51,11 +51,12 @@ import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
-import com.cherry.wakeupschedule.ui.widget.CircleIconButton
 import com.cherry.wakeupschedule.ui.widget.SemesterSceneryView
 import com.cherry.wakeupschedule.viewmodel.CourseViewModel
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.slider.Slider
+import com.google.android.material.tabs.TabLayout
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -82,10 +83,10 @@ class ScheduleFragment : Fragment() {
     private lateinit var settingsManager: SettingsManager
     private lateinit var adapter: WeekPagerAdapter
     private lateinit var courseViewModel: CourseViewModel
-    private lateinit var btnBackToWeek: CircleIconButton
+    private lateinit var btnBackToWeek: MaterialButton
     private lateinit var layoutOverview: View
     private lateinit var rvCourseOverview: RecyclerView
-    private lateinit var llOverviewFilters: LinearLayout
+    private lateinit var overviewFilters: TabLayout
     private lateinit var llOverviewEmpty: View
     private lateinit var tvOverviewEmpty: TextView
     private val overviewAdapter = CourseOverviewAdapter()
@@ -350,9 +351,10 @@ class ScheduleFragment : Fragment() {
             if (visible) Motion.enter(btnBackToWeek, duration = Motion.SHORT, fromY = 6f, fromScale = 0.84f)
         }
         if (!visible) return
-        btnBackToWeek.setIcon(
-            if (displayWk < currentWk) R.drawable.ic_arrow_right else R.drawable.ic_arrow_left
-        )
+        val forward = displayWk < currentWk
+        btnBackToWeek.iconGravity = if (forward) MaterialButton.ICON_GRAVITY_TEXT_END
+            else MaterialButton.ICON_GRAVITY_TEXT_START
+        btnBackToWeek.setIconResource(if (forward) R.drawable.ic_arrow_right else R.drawable.ic_arrow_left)
     }
 
     private fun initViews(view: View) {
@@ -386,7 +388,7 @@ class ScheduleFragment : Fragment() {
         btnBackToWeek = view.findViewById(R.id.btn_back_to_week)
         layoutOverview = view.findViewById(R.id.layout_overview)
         rvCourseOverview = view.findViewById(R.id.rv_course_overview)
-        llOverviewFilters = view.findViewById(R.id.ll_overview_filters)
+        overviewFilters = view.findViewById(R.id.overview_filters)
         llOverviewEmpty = view.findViewById(R.id.ll_overview_empty)
         tvOverviewEmpty = view.findViewById(R.id.tv_overview_empty)
         rvCourseOverview.layoutManager = LinearLayoutManager(requireContext())
@@ -399,7 +401,7 @@ class ScheduleFragment : Fragment() {
                 Motion.finalizeRecyclerEntrance(recyclerView)
             }
         })
-        buildOverviewFilterChips()
+        setupOverviewFilters()
 
         btnRefresh.setOnClickListener {
             if (isLoadingSchedule) return@setOnClickListener
@@ -417,6 +419,7 @@ class ScheduleFragment : Fragment() {
         // 一键平滑滑回本周（非瞬移）。重复点击是安全的：ViewPager2 的 currentItem
         // 在平滑滚动开始时就已经置为目标页，第二次调用会因 currentItem 相等直接返回。
         btnBackToWeek.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             viewPager.setCurrentItem(getCurrentWeek() - 1, true)
         }
 
@@ -670,6 +673,18 @@ class ScheduleFragment : Fragment() {
             overviewGroupsSource = courses
         }
         overviewGroupCount = overviewGroups.size
+        val practice = overviewGroups.count { it.isPractice }
+        CourseTypeFilter.entries.forEach { filter ->
+            val count = when (filter) {
+                CourseTypeFilter.ALL -> overviewGroupCount
+                CourseTypeFilter.THEORY -> overviewGroupCount - practice
+                CourseTypeFilter.PRACTICE -> practice
+            }
+            overviewFilters.getTabAt(filter.ordinal)?.apply {
+                text = "${filter.label}  $count"
+                contentDescription = "${filter.label}，$count 门"
+            }
+        }
         applyOverviewFilter()
     }
 
@@ -677,7 +692,7 @@ class ScheduleFragment : Fragment() {
     private fun applyOverviewFilter() {
         val visible = overviewFilter.apply(overviewGroups)
         overviewVisibleCount = visible.size
-        overviewAdapter.submit(visible, ThemeManager.getCourseColors())
+        overviewAdapter.submit(visible, ThemeManager.getCourseColors(), settingsManager.getTotalWeeks())
         rvCourseOverview.isVisible = visible.isNotEmpty()
         llOverviewEmpty.isVisible = visible.isEmpty()
         tvOverviewEmpty.text = if (overviewGroups.isEmpty()) {
@@ -688,24 +703,26 @@ class ScheduleFragment : Fragment() {
         updateDateTimeHeader()
     }
 
-    /** 重建总课表顶部的「全部 / 理论课 / 实践课」筛选 chip */
-    private fun buildOverviewFilterChips() {
-        llOverviewFilters.removeAllViews()
+    private fun setupOverviewFilters() {
         CourseTypeFilter.entries.forEach { filter ->
-            llOverviewFilters.addView(
-                requireContext().createAppChip(
-                    label = filter.label,
-                    selected = filter == overviewFilter,
-                    accent = null,
-                    leadingIcon = null
-                ) {
-                    if (overviewFilter == filter) return@createAppChip
-                    overviewFilter = filter
-                    buildOverviewFilterChips()
-                    applyOverviewFilter()
-                }
-            )
+            overviewFilters.addTab(overviewFilters.newTab().setText(filter.label), filter == overviewFilter)
         }
+        overviewFilters.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                overviewFilter = CourseTypeFilter.entries[tab.position]
+                overviewFilters.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                applyOverviewFilter()
+                rvCourseOverview.scrollToPosition(0)
+                val target = if (rvCourseOverview.isVisible) rvCourseOverview else llOverviewEmpty
+                Motion.enter(target, duration = Motion.SHORT, fromY = 6f, fromAlpha = 0.65f)
+            }
+
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                rvCourseOverview.smoothScrollToPosition(0)
+            }
+
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+        })
     }
 
     private fun calculateCurrentWeek(): Int {

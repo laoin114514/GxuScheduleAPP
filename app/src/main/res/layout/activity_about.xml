@@ -40,13 +40,15 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
                     android:gravity="center"
-                    android:layout_marginTop="24dp"
-                    android:layout_marginBottom="32dp">
+                    android:background="@drawable/bg_about_brand"
+                    android:paddingTop="20dp"
+                    android:paddingHorizontal="14dp"
+                    android:layout_marginBottom="18dp">
 
                     <ImageView
                         android:id="@+id/iv_app_icon"
-                        android:layout_width="80dp"
-                        android:layout_height="80dp"
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
                         android:src="@mipmap/ic_launcher"
                         android:scaleType="fitCenter"
                         android:contentDescription="应用图标" />
@@ -64,11 +66,21 @@
                         android:id="@+id/tv_version"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="版本: 1.6.5"
+                        android:background="@drawable/bg_week_status"
+                        android:gravity="center"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="5dp"
                         android:textSize="@dimen/text_body_small"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginTop="8dp" />
 
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="94dp"
+                        android:layout_marginTop="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/art_campus"
+                        android:contentDescription="@null" />
                 </LinearLayout>
 
                 <com.google.android.material.card.MaterialCardView

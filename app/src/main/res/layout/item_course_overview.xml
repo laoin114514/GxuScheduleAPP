@@ -9,7 +9,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="16dp"
-    android:layout_marginBottom="8dp"
+    android:layout_marginBottom="10dp"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
@@ -25,7 +25,7 @@
         android:orientation="vertical"
         android:padding="14dp">
 
-        <!-- 头部：课程色首字头像 + 课程名 + 类型标签 + 详情箭头 -->
+        <!-- 头部：课程色首字头像 + 课程名 + 详情箭头 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -48,38 +48,11 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="12dp"
-                android:maxLines="2"
+                android:maxLines="3"
                 android:ellipsize="end"
                 android:textSize="@dimen/text_subtitle"
                 android:textStyle="bold"
                 android:textColor="?attr/colorOnSurface" />
-
-            <!-- 「调课」标签：整教学班有教务调课记录时显示（默认 gone，显隐由 Adapter 控制）。
-                 放在类型标签左侧、紧跟课程名：调课是需要留意的偶发状态，紧邻课程名更容易被扫到；
-                 同时理论课/实践课标签的位置不会因调课标签有无而左右跳。
-                 具体被调课的周次在详情弹层「调课周次」行里精确说明。 -->
-            <TextView
-                android:id="@+id/tv_adjust_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
-                android:text="@string/course_adjusted_tag"
-                android:textSize="@dimen/text_caption"
-                android:textStyle="bold"
-                android:visibility="gone" />
-
-            <!-- 理论课 / 实践课标签，底色与文字色在 CourseOverviewAdapter 里按类型设置 -->
-            <TextView
-                android:id="@+id/tv_type_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
-                android:textSize="@dimen/text_caption"
-                android:textStyle="bold" />
 
             <ImageView
                 android:id="@+id/iv_chevron"
@@ -91,7 +64,7 @@
                 android:contentDescription="@null" />
         </LinearLayout>
 
-        <!-- 教师 -->
+        <!-- 教师和课程标签 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -116,6 +89,29 @@
                 android:ellipsize="end"
                 android:textSize="@dimen/text_body_small"
                 android:textColor="?attr/colorOnSurfaceVariant" />
+
+            <TextView
+                android:id="@+id/tv_adjust_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:text="@string/course_adjusted_tag"
+                android:textSize="@dimen/text_caption"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <!-- 理论课 / 实践课标签，底色与文字色在 CourseOverviewAdapter 里按类型设置 -->
+            <TextView
+                android:id="@+id/tv_type_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:textSize="@dimen/text_caption"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- 有课周次 -->
@@ -145,6 +141,12 @@
                 android:textColor="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
+        <com.cherry.wakeupschedule.ui.widget.CourseWeeksView
+            android:id="@+id/course_weeks_strip"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="10dp"
+            android:importantForAccessibility="no" />
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

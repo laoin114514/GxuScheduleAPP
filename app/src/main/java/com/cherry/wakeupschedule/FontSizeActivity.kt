@@ -17,6 +17,7 @@ import com.cherry.wakeupschedule.databinding.ActivityFontSizeBinding
 import com.cherry.wakeupschedule.service.UiScaleManager
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
+import com.cherry.wakeupschedule.ui.widget.CourseWeeksView
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
 import com.google.android.material.slider.Slider
@@ -106,18 +107,20 @@ class FontSizeActivity : BaseActivity() {
             override fun onStartTrackingTouch(slider: Slider) = Unit
 
             override fun onStopTrackingTouch(slider: Slider) {
-                val index = slider.value.roundToInt().coerceIn(0, lastIndex)
-                val preset = presets[index]
-                if (preset.key == UiScaleManager.currentKey(this@FontSizeActivity)) return
-                UiScaleManager.setPreset(this@FontSizeActivity, preset.key)
-                // 以新档位重建本页：页面自身尺寸与顶部预览一并刷新
-                recreate()
+                applyPreset(slider.value.roundToInt().coerceIn(0, lastIndex))
             }
         })
 
         // 首屏渲染不脉冲：只有用户切档位才给"选到了"的确认反馈
         lastPulsedPreset = currentIndex
         showPreset(currentIndex)
+    }
+
+    private fun applyPreset(index: Int) {
+        val preset = UiScaleManager.PRESETS[index]
+        if (preset.key == UiScaleManager.currentKey(this)) return
+        UiScaleManager.setPreset(this, preset.key)
+        recreate()
     }
 
     /** 同步档位文字、倍率、顶部预览与刻度高亮；切档时选中的刻度脉冲 + 轻触感 */
@@ -151,6 +154,13 @@ class FontSizeActivity : BaseActivity() {
                 }
                 setTextSizeRes(R.dimen.text_caption)
                 text = preset.label
+                minimumHeight = Motion.dpInt(this@FontSizeActivity, 48f)
+                gravity = gravity or Gravity.CENTER_VERTICAL
+                isFocusable = true
+                setOnClickListener {
+                    binding.sliderScale.value = index.toFloat()
+                    applyPreset(index)
+                }
                 layoutParams = LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
                 )
@@ -185,41 +195,48 @@ class FontSizeActivity : BaseActivity() {
         fun dp(value: Float) = value * factor * systemDensity
         fun textPx(dimenRes: Int) = dimenSp(dimenRes) * factor * systemDensity * fontScale
 
-        val onContainer = resolveColor(
-            com.google.android.material.R.attr.colorOnPrimaryContainer
-        )
-
+        val palette = ThemeManager.currentPalette(this)
+        val accent = ThemeManager.getCourseColors()[2]
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = Gravity.CENTER }
-            setPadding(dp(12f).toInt(), dp(9f).toInt(), dp(12f).toInt(), dp(9f).toInt())
+            val pad = dp(18f).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        fun sampleText(label: String, size: Int) = TextView(this).apply {
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx(size))
+            setTextColor(palette.onSurfaceVariant)
+        }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val avatar = sampleText("高", R.dimen.text_subtitle).apply {
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(android.graphics.Color.WHITE)
             background = GradientDrawable().apply {
-                cornerRadius = dp(12f)
-                setColor(
-                    resolveColor(com.google.android.material.R.attr.colorPrimaryContainer)
-                )
+                cornerRadius = dp(14f)
+                setColor(accent)
             }
         }
-
-        block.addView(TextView(this).apply {
-            text = "高等数学"
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx(R.dimen.text_subtitle))
+        header.addView(avatar, dp(38f).toInt(), dp(38f).toInt())
+        header.addView(sampleText("高等数学", R.dimen.text_subtitle).apply {
             setTypeface(null, Typeface.BOLD)
-            setTextColor(onContainer)
+            setTextColor(palette.onSurface)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(12f).toInt()
         })
-        block.addView(TextView(this).apply {
-            text = "张三 · 教学楼A101"
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx(R.dimen.text_body_small))
-            setTextColor(onContainer)
+        block.addView(header)
+        block.addView(sampleText("周一  08:00 – 09:40", R.dimen.text_body_small).apply {
+            setPadding(0, dp(10f).toInt(), 0, dp(3f).toInt())
         })
-        block.addView(TextView(this).apply {
-            text = "第1-16周"
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx(R.dimen.text_label))
-            setTextColor(onContainer)
+        block.addView(sampleText("教学楼 A101  ·  第 1–16 周", R.dimen.text_body_small))
+        block.addView(CourseWeeksView(this).apply {
+            bind(0xFFFFL, 19, accent)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5f).toInt()).apply {
+            topMargin = dp(12f).toInt()
         })
-
         container.addView(block)
     }
 

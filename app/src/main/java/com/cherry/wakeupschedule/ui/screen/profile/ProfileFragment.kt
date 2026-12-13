@@ -5,10 +5,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import com.cherry.wakeupschedule.ui.theme.PageBackground
-import com.cherry.wakeupschedule.ui.feedback.AppToast
-import androidx.core.widget.NestedScrollView
 import android.widget.TextView
+import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.fragment.findNavController
@@ -31,16 +29,19 @@ import com.cherry.wakeupschedule.service.UpdateService
 import com.cherry.wakeupschedule.ui.browser.InAppBrowser
 import com.cherry.wakeupschedule.ui.component.SemesterWheelDialog
 import com.cherry.wakeupschedule.ui.component.StyledDialog
+import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.screen.schedule.ScheduleAppearanceSheet
+import com.cherry.wakeupschedule.ui.theme.PageBackground
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.widget.ScheduleWidgetUpdateService
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.gxu.jwxt.model.Term
-import kotlinx.coroutines.CoroutineScope
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 
 /** 反馈建议问卷（腾讯问卷）：点击「反馈建议」用内置浏览器填写 */
 private const val FEEDBACK_SURVEY_URL = "https://wj.qq.com/s2/28554281/u3po/"
@@ -304,7 +305,15 @@ class ProfileFragment : Fragment() {
 
     private fun updateThemeModeDisplay(view: View) {
         val tv = view.findViewById<TextView>(R.id.tv_theme_mode_value)
-        tv?.text = ThemeModeManager.effectiveLabel(requireContext())
+        val context = view.context
+        tv.text = listOf(ThemeManager.currentPalette(context).name, ThemeModeManager.effectiveLabel(context))
+            .joinToString(" · ")
+        val details = buildList {
+            add("格高 " + settingsManager.getCourseCellHeight() + "dp")
+            if (settingsManager.isShowClassroom()) add("教室")
+            if (settingsManager.isShowTeacher()) add("教师")
+        }
+        view.findViewById<TextView>(R.id.tv_schedule_cell_height_value).text = details.joinToString(" · ")
     }
 
     private fun updateFontSizeDisplay(view: View) {

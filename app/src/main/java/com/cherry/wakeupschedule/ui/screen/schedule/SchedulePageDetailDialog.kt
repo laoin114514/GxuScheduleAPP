@@ -4,28 +4,33 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
-import com.cherry.wakeupschedule.ui.component.SheetWindow
 import android.content.Intent
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.widget.LinearLayout
-import androidx.core.widget.NestedScrollView
 import android.widget.TextView
-import com.cherry.wakeupschedule.ui.feedback.AppToast
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.text.bold
+import androidx.core.text.buildSpannedString
+import androidx.core.text.color
+import androidx.core.text.inSpans
+import androidx.core.widget.NestedScrollView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.model.Course
+import com.cherry.wakeupschedule.service.SettingsManager
 import com.cherry.wakeupschedule.service.TimeTableManager
+import com.cherry.wakeupschedule.ui.component.SheetWindow
+import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
+import com.cherry.wakeupschedule.ui.widget.CourseWeeksView
 import com.google.android.material.color.MaterialColors
 
 /** 课程详情 Bottom Sheet Dialog，从原始 WeekPageFragment 提取 */
@@ -44,7 +49,7 @@ object SchedulePageDetailDialog {
     /**
      * 详情弹层来源，决定版式：
      * - [Source.WEEK]：周课表点某个节次的卡片，保持原始版式（时间 / QQ群 / 教师 / 学分 / 教室 / 周次）；
-     * - [Source.OVERVIEW]：总课表列表，隐藏时间行，改展示理论课·实践课标签与教务带回的课程信息。
+     * - [Source.OVERVIEW]：总课表列表，合并上课时间，展示理论课·实践课标签与教务带回的课程信息。
      */
     enum class Source { WEEK, OVERVIEW }
 
@@ -126,17 +131,14 @@ object SchedulePageDetailDialog {
             joinDistinct(courses) { it.teacher }.ifBlank { "未知" }
         sheetView.findViewById<TextView>(R.id.tv_detail_classroom)?.text =
             joinDistinct(courses) { it.classroom }.ifBlank { "未知" }
-        sheetView.findViewById<TextView>(R.id.tv_detail_week)?.text =
-            formatWeekRanges(courses.fold(0L) { acc, c -> acc or c.weekBitmap })
+        val weekBitmap = courses.fold(0L) { acc, c -> acc or c.weekBitmap }
+        sheetView.findViewById<TextView>(R.id.tv_detail_week).text = formatWeekRanges(weekBitmap)
+        sheetView.findViewById<CourseWeeksView>(R.id.course_weeks_strip).bind(
+            weekBitmap, SettingsManager(context).getTotalWeeks(), courseColor
+        )
         sheetView.findViewById<TextView>(R.id.tv_detail_credit)?.text =
             courses.firstOrNull { it.credits.isNotBlank() }?.credits?.trim().orEmpty().ifBlank { "未设置" }
-        // 时间行只有周课表详情展示；总课表详情看周次就够，整组（行 + 分隔线）隐藏
-        sheetView.findViewById<View>(R.id.group_detail_time)?.visibility =
-            if (isOverview) View.GONE else View.VISIBLE
-        if (!isOverview) {
-            sheetView.findViewById<TextView>(R.id.tv_detail_time)?.text =
-                weekTimeText(context, primary)
-        }
+        bindMeetingTimes(sheetView, courses, weekBitmap, isOverview)
 
         // 类型标签与「课程信息」卡是总课表详情新增的内容，周课表保持原始版式
         if (isOverview) {
@@ -347,6 +349,39 @@ object SchedulePageDetailDialog {
                 }
             } catch (e: Exception) {
                 AppToast.warn(ctx, "未检测到 QQ，无法跳转加群")
+            }
+        }
+    }
+
+    /** 将同一时段的地点和周次放在下一行，避免长文本挤在一起。 */
+    private fun bindMeetingTimes(view: View, courses: List<Course>, weeks: Long, overview: Boolean) {
+        val times = if (overview) {
+            courses.filter { it.hasFixedTime() }
+                .distinctBy { CourseOverviewSession(it.dayOfWeek, it.startTime, it.endTime, it.classroom, it.weekBitmap) }
+                .sortedWith(compareBy({ it.dayOfWeek }, { it.startTime }))
+        } else listOf(courses.first())
+        if (times.isEmpty()) {
+            view.findViewById<View>(R.id.group_detail_time).visibility = View.GONE
+            return
+        }
+        val value = view.findViewById<TextView>(R.id.tv_detail_time)
+        val muted = MaterialColors.getColor(view, com.google.android.material.R.attr.colorOnSurfaceVariant)
+        value.setTypeface(null, android.graphics.Typeface.NORMAL)
+        value.setLineSpacing(Motion.dp(view, 2f), 1f)
+        value.text = buildSpannedString {
+            times.forEachIndexed { index, course ->
+                if (index > 0) append('\n')
+                bold { append(weekTimeText(view.context, course)) }
+                if (times.size > 1) {
+                    val note = listOfNotNull(
+                        course.classroom.takeIf { it.isNotBlank() },
+                        formatWeekRanges(course.weekBitmap).takeIf { course.weekBitmap != weeks }
+                    ).joinToString("  ·  ")
+                    if (note.isNotEmpty()) {
+                        append('\n')
+                        color(muted) { inSpans(RelativeSizeSpan(0.9f)) { append(note) } }
+                    }
+                }
             }
         }
     }

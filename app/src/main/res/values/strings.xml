@@ -187,7 +187,7 @@
     <string name="appearance_auto_switch_mode">自动切换方式</string>
     <string name="font_size_standard">标准</string>
     <string name="font_size_footnote">选择后立即生效。桌面小组件由系统桌面绘制，不受此设置影响。</string>
-    <string name="font_size_intro">字体与界面尺寸会一起变化，版面比例保持不变。</string>
+    <string name="font_size_intro">拖动滑块或点选下方档位，预览字体和界面大小。</string>
     <string name="timetable_max_nodes_placeholder">13 节</string>
     <string name="common_save">保存</string>
     <string name="timetable_max_nodes">每天课程数</string>
@@ -243,4 +243,6 @@
     <string name="empty_week_hint">左右滑动查看其他周</string>
     <string name="empty_welcome">欢迎使用西大课栈</string>
     <string name="sheet_close">收起面板</string>
+    <string name="back_to_this_week">回本周</string>
+    <string name="tools_show_all">查看全部工具</string>
 </resources>
