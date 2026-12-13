@@ -258,7 +258,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
             ).apply { setMargins(0, dp(ctx, 12), 0, dp(ctx, 12)) }
         }
         row.items.forEach { item ->
-            val accent = when (item.id) {
+            val baseAccent = when (item.id) {
                 "grades" -> palette.primary
                 "exams" -> 0xFFEF8246.toInt()
                 "classroom" -> 0xFF15A386.toInt()
@@ -266,8 +266,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 "level_exam" -> 0xFFE95D8C.toInt()
                 else -> palette.secondary
             }
+            val accent = ColorUtils.blendARGB(baseAccent, palette.primary, if (palette.isDark) 0.22f else 0.14f)
             val boxColor = ColorUtils.blendARGB(palette.surface, accent, if (palette.isDark) 0.28f else 0.13f)
-            val iconColor = ColorUtils.blendARGB(accent, palette.onSurface, if (palette.isDark) 0.45f else 0.15f)
+            val iconColor = palette.labelInk(ColorUtils.blendARGB(accent, palette.onSurface, if (palette.isDark) 0.45f else 0.15f), boxColor, 3.0)
             val cell = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
