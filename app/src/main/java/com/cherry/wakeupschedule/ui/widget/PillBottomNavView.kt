@@ -312,7 +312,7 @@ class PillBottomNavView @JvmOverloads constructor(
     }
 
     private fun bindItem(item: Item, active: Boolean, animate: Boolean) {
-        val primary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimary)
+        val primary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimaryContainer)
         item.cell.isSelected = active
         val onSurfaceVariant = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant)
 

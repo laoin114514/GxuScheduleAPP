@@ -60,7 +60,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_link"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
@@ -164,7 +164,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_badge"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
@@ -204,7 +204,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_school"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
@@ -296,7 +296,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_opacity"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
@@ -337,7 +337,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_grid_view"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
@@ -380,7 +380,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_format_size"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
@@ -432,7 +432,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_schedule"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
@@ -460,7 +460,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_widgets"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
@@ -510,7 +510,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_info"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
@@ -545,7 +545,7 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mtrl_feedback"
-                                app:tint="?attr/colorPrimary" />
+                                app:tint="?attr/colorOnPrimaryContainer" />
                         </FrameLayout>
 
                         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
