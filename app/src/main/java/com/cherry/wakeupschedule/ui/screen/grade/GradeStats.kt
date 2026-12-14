@@ -34,7 +34,10 @@ data class GradeSummary(
     /** 有效课程门数（排除作废成绩与成绩为空的条目） */
     val courseCount: Int = 0,
     /** 不及格门数 */
-    val failedCount: Int = 0
+    val failedCount: Int = 0,
+    val gpaCredits: Double = 0.0,
+    val points: Double = 0.0,
+    val weightedCredits: Double = 0.0
 )
 
 /**
@@ -183,6 +186,14 @@ object GradeStats {
      *
      * 加权平均分只由真实课程贡献：模拟课程只给出学分/绩点，没有百分制成绩，混算会改变口径。
      */
+    fun exclusion(grade: GradeEntity): String? = when {
+        isVoided(grade) -> "作废"
+        grade.score.isBlank() && grade.percentageScore.isBlank() -> "未出分"
+        (parseNumber(grade.credits) ?: 0.0) <= 0 -> "学分缺失或为零"
+        parseNumber(grade.creditGradePoint) == null -> "缺教务学分绩点"
+        else -> null
+    }
+
     fun summarize(
         grades: List<GradeEntity>,
         simulated: List<SimulatedCourse> = emptyList()
@@ -198,7 +209,7 @@ object GradeStats {
         grades.filterNot { isVoided(it) }.forEach { grade ->
             val credit = parseNumber(grade.credits) ?: 0.0
             val creditGpa = parseNumber(grade.creditGradePoint)
-            if (credit > 0 && creditGpa != null) {
+            if (exclusion(grade) == null && creditGpa != null) {
                 creditSum += credit
                 creditGpaSum += creditGpa
             }
@@ -230,7 +241,10 @@ object GradeStats {
             totalCredits = passedCreditSum,
             weightedAverageScore = if (scoreCreditSum > 0) scoreWeightedSum / scoreCreditSum else null,
             courseCount = courseCount,
-            failedCount = failedCount
+            failedCount = failedCount,
+            gpaCredits = creditSum,
+            points = creditGpaSum,
+            weightedCredits = scoreCreditSum
         )
     }
 
@@ -269,8 +283,8 @@ object GradeStats {
 
     /** 解析用户输入里的数字（取第一个数值，如「4.5 学分」→ 4.5）；空或非法返回 null */
     fun parseNumber(raw: String?): Double? {
-        if (raw.isNullOrBlank()) return null
+        if (raw.isNullOrBlank() || raw.trimStart().startsWith("-")) return null
         val match = NUMERIC.find(raw.trim()) ?: return null
-        return match.value.toDoubleOrNull()
+        return match.value.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 }

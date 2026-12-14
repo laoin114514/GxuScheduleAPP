@@ -6,6 +6,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
+import androidx.lifecycle.repeatOnLifecycle
+import com.cherry.wakeupschedule.model.AppDatabase
+import com.cherry.wakeupschedule.ui.component.StyledDialog
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -48,7 +51,7 @@ import kotlin.math.roundToInt
  * - 计算：点「计算」**一次拉取全部学期成绩**（[GradeImportService.fetchAndSaveAllGrades]），
  *   按「学年+学期」分组整学期覆盖入库；原先按学期串行 N 次请求的写法已废弃
  * - 汇总：入库后按**所有**已有成绩计算平均学分绩点等指标，并把结果持久化（[GpaResultStore]），
- *   下次打开直接展示并显示「上次计算时间」
+ *   下次打开只用保存值比较变化，所有当前数值来自同一份本地成绩
  * - 明细：按学期列出各学期绩点与学分
  * - 模拟试算：填入学分 + 预期成绩（或绩点），实时推演平均学分绩点变化，不写库
  *
@@ -90,7 +93,7 @@ class GpaActivity : BaseActivity() {
     private var lastResult: GpaResult? = null
 
     /** onCreate 已加载过：避免 onResume 立刻重复查库 */
-    private var loadedOnce = false
+    private var comparison: GpaResult? = null
 
     /** 计算进行中：防止重复触发 */
     private var calculating = false
@@ -113,6 +116,7 @@ class GpaActivity : BaseActivity() {
         gradeDataManager = GradeDataManager.getInstance(this)
         resultStore = GpaResultStore(this)
         lastResult = resultStore.load()
+        comparison = lastResult
 
         btnCalc = findViewById(R.id.btn_calc)
         btnSpinner = findViewById(R.id.pb_calc_button)
@@ -155,27 +159,35 @@ class GpaActivity : BaseActivity() {
         buildModeChips()
         addSimRow(focus = false)
         renderSummary()
-        refresh()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // 从「成绩查询」等页面返回时刷新明细；汇总卡仍展示上次计算保存的结果
-        if (loadedOnce) refresh()
-    }
-
-    // ── 数据 ──────────────────────────────────────────────
-
-    private fun refresh() {
+        lastCalcText.setOnClickListener { ledger("全部学期", allGrades) }
         lifecycleScope.launch {
-            val grades = gradeDataManager.loadAllGrades()
-            if (isFinishing || isDestroyed) return@launch
-            allGrades = grades
-            semesters = SemesterManager.getAll()
-            loadedOnce = true
-            if (lastResult == null) renderSummary()
-            render()
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                AppDatabase.getInstance(this@GpaActivity).gradeDao().getAllGradesFlow().collect { grades ->
+                    allGrades = grades
+                    semesters = SemesterManager.getAll()
+                    renderSummary()
+                    render()
+                }
+            }
         }
+    }
+
+    private fun ledger(scope: String, grades: List<GradeEntity>) {
+        val summary = GradeStats.summarize(grades)
+        val lines = buildString {
+            appendLine("已获 ${GradeStats.formatCredits(summary.totalCredits)} 学分")
+            appendLine("绩点计入 ${GradeStats.formatCredits(summary.gpaCredits)} 学分 · 加权计入 ${GradeStats.formatCredits(summary.weightedCredits)} 学分")
+            if (summary.gpaCredits > 0) appendLine("学分绩点合计 ${summary.points} ÷ ${summary.gpaCredits} = ${GradeStats.formatGpa(summary.averageGpa)}")
+            else appendLine("暂无可计算数据")
+            appendLine("保留教务各次修读记录，未自行去重。")
+            for (g in grades) {
+                val term = semesters.find { it.id == g.semesterId }?.label.orEmpty()
+                appendLine("\n$term · ${g.courseName} ${g.examNature}")
+                appendLine("${GradeStats.formatCreditBadge(g)} · 绩点 ${g.gradePoint.ifBlank { "—" }} · 学分绩点 ${g.creditGradePoint.ifBlank { "—" }}")
+                appendLine(GradeStats.exclusion(g)?.let { "未计绩点 · $it" } ?: "已计入绩点")
+            }
+        }
+        StyledDialog.Builder(this).title("$scope · 计算明细").view(detailText(lines)).positiveButton("关闭") {}.show()
     }
 
     // ── 计算（一次拉全量成绩，按学期分组入库） ──────────────
@@ -215,6 +227,7 @@ class GpaActivity : BaseActivity() {
             semesters = SemesterManager.getAll()
 
             val saved = GradeStats.summarize(grades).toResult(System.currentTimeMillis())
+            comparison = lastResult
             resultStore.save(saved)
             lastResult = saved
 
@@ -268,12 +281,15 @@ class GpaActivity : BaseActivity() {
     }
 
     private fun renderLastCalc() {
-        val result = lastResult
+        val summary = GradeStats.summarize(allGrades)
+        val previous = comparison?.averageGpa
         lastCalcText.setTextColor(onSurfaceVariantColor)
-        lastCalcText.text = if (result == null) {
-            "还没有计算过，点「计算」从教务获取全部学期成绩"
-        } else {
-            "上次计算：${formatTime(result.calculatedAt)}"
+        lastCalcText.text = buildString {
+            append("覆盖 ${allGrades.map { it.semesterId }.distinct().size} 个学期 · 逐门明细 ›")
+            allGrades.maxOfOrNull { it.updatedAt }?.takeIf { it > 0 }?.let { append("\n最近同步 ${formatTime(it)}") }
+            append("\n本地计算 ${formatTime(System.currentTimeMillis())}")
+            if (summary.averageGpa == null) append("\n暂无可计算数据")
+            else if (previous != null) append(String.format(Locale.ROOT, "\n较上次计算 %+.2f", summary.averageGpa - previous))
         }
     }
 
@@ -283,8 +299,7 @@ class GpaActivity : BaseActivity() {
     // ── 渲染 ──────────────────────────────────────────────
 
     private fun renderSummary() {
-        // 有保存的结果就展示保存值（配「上次计算时间」）；从未计算过则展示本地已缓存成绩的即时汇总
-        val summary = lastResult?.toSummary() ?: GradeStats.summarize(allGrades)
+        val summary = GradeStats.summarize(allGrades)
         // 等宽数字：四个指标并排，切换学期时数字不会左右抖
         listOf(gpaText, weightedText, creditsText, coursesText, failedText)
             .forEach { it.fontFeatureSettings = "'tnum'" }
@@ -381,7 +396,9 @@ class GpaActivity : BaseActivity() {
         }
 
         rows.forEach { (semester, grades) ->
-            semesterRows.addView(buildSemesterRow(semester, GradeStats.summarize(grades)))
+            semesterRows.addView(buildSemesterRow(semester, GradeStats.summarize(grades)).apply {
+                setOnClickListener { ledger(semester.label, grades) }
+            })
         }
     }
 
@@ -391,7 +408,7 @@ class GpaActivity : BaseActivity() {
             addView(labelView(GradeStats.semesterTitle(semester), R.dimen.text_body, onSurfaceColor, bold = true))
             addView(
                 labelView(
-                    "${summary.courseCount} 门 · 已获 ${GradeStats.formatCredits(summary.totalCredits)} 学分",
+                    "${summary.courseCount} 门 · 已获 ${GradeStats.formatCredits(summary.totalCredits)} 学分 · 明细 ›",
                     R.dimen.text_caption,
                     onSurfaceVariantColor
                 ).apply { setPadding(0, dp(2), 0, 0) }
@@ -567,14 +584,6 @@ class GpaActivity : BaseActivity() {
         courseCount = courseCount,
         failedCount = failedCount,
         calculatedAt = now
-    )
-
-    private fun GpaResult.toSummary(): GradeSummary = GradeSummary(
-        averageGpa = averageGpa,
-        totalCredits = totalCredits,
-        weightedAverageScore = weightedAverageScore,
-        courseCount = courseCount,
-        failedCount = failedCount
     )
 
     private val primaryColor: Int

@@ -201,4 +201,14 @@ class GpaCalcTest {
         assertNull(GradeStats.parseNumber(null))
         assertNull(GradeStats.parseNumber("没填"))
     }
+
+    @Test fun denominatorsAndUnreleasedGrades() {
+        val data = listOf(grade(score = "", credits = "5"), grade(score = "优", credits = "1", creditGpa = "4"),
+            grade(score = "90", credits = "3", creditGpa = ""), grade(score = "90", credits = "0"))
+        val summary = GradeStats.summarize(data)
+        assertEquals(4.0, summary.totalCredits, 0.00001)
+        assertEquals(1.0, summary.gpaCredits, 0.00001)
+        assertEquals(3.0, summary.weightedCredits, 0.00001)
+        assertEquals(4.0, summary.averageGpa!!, 0.00001)
+    }
 }
