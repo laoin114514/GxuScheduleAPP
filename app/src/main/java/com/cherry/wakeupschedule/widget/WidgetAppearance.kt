@@ -7,6 +7,9 @@ import android.content.Context
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.TextView
+import android.view.ViewGroup
+import androidx.core.view.descendants
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import kotlin.math.roundToInt
@@ -26,7 +29,19 @@ internal data class WidgetAppearance(val themed: Boolean, val opacity: Int) {
     }
 
     fun preview(view: View) {
-        view.background = view.context.getDrawable(surface(view.context))?.mutate()?.apply {
+        val res = surface(view.context)
+        if (view.getTag(R.id.widget_backplate) == res) {
+            view.background.alpha = alpha
+            return
+        }
+        view.setTag(R.id.widget_backplate, res)
+        if (view is ViewGroup) {
+            val original = view.context.getColor(R.color.widget_accent)
+            val accent = widgetAccent(view.context)
+            view.descendants.filterIsInstance<TextView>().filter { it.currentTextColor == original }
+                .forEach { it.setTextColor(accent) }
+        }
+        view.background = view.context.getDrawable(res)?.mutate()?.apply {
             alpha = this@WidgetAppearance.alpha
         }
     }
@@ -67,6 +82,17 @@ internal fun RemoteViews.applyAppearance(
             R.layout.widget_next_course_compact -> setViewVisibility(R.id.row_secondary, View.GONE)
         }
     }
+    // 仅收起辅助内容，保留时间、地点和课程名。常规布局显式恢复静态页脚。
+    val usableHeight = height / context.resources.configuration.fontScale.coerceAtLeast(1f)
+    when (layoutId) {
+        R.layout.widget_minimal -> {
+            if (height > 0 && usableHeight < 145) setViewVisibility(R.id.tv_course_teacher, View.GONE)
+            if (height > 0 && usableHeight < 118) setViewVisibility(R.id.tv_class_status, View.GONE)
+        }
+        R.layout.widget_week_view -> setViewVisibility(
+            R.id.tv_week_total, if (height > 0 && usableHeight < 240) View.GONE else View.VISIBLE
+        )
+    }
     val inset = when {
         height in 1..125 || width in 1..135 -> 6
         width >= 300 && height >= 200 -> 14
@@ -76,17 +102,38 @@ internal fun RemoteViews.applyAppearance(
     setViewPadding(R.id.widget_container, px(inset), px(vertical), px(inset), px(vertical))
 }
 
+internal data class WidgetBounds(val width: Int, val height: Int)
+
+internal data class WidgetSizes(val portrait: WidgetBounds, val landscape: WidgetBounds) {
+    companion object {
+        fun from(options: Bundle): WidgetSizes {
+            val portrait = WidgetBounds(
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            )
+            val landscape = WidgetBounds(
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+            )
+            fun WidgetBounds.valid() = width > 0 && height > 0
+            return WidgetSizes(if (portrait.valid()) portrait else landscape,
+                if (landscape.valid()) landscape else portrait)
+        }
+    }
+
+    fun render(context: Context, style: WidgetAppearance, views: RemoteViews): RemoteViews {
+        @Suppress("DEPRECATION")
+        fun build(bounds: WidgetBounds) = views.clone().apply {
+            applyAppearance(context, style, bounds.width, bounds.height)
+        }
+        val normal = build(portrait)
+        return if (portrait == landscape) normal else RemoteViews(build(landscape), normal)
+    }
+}
+
 internal fun AppWidgetManager.submitStyled(context: Context, ids: IntArray, views: RemoteViews) {
     val style = WidgetAppearance.read(context)
-    // 同一种组件的不同实例可能有不同尺寸。按尺寸分组，避免重复创建大课表。
-    ids.groupBy { id ->
-        val options = getAppWidgetOptions(id)
-        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) to
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-    }.forEach { (size, group) ->
-        @Suppress("DEPRECATION")
-        val copy = views.clone()
-        copy.applyAppearance(context, style, size.first, size.second)
-        updateAppWidget(group.toIntArray(), copy)
+    ids.groupBy { WidgetSizes.from(getAppWidgetOptions(it)) }.forEach { (sizes, group) ->
+        updateAppWidget(group.toIntArray(), sizes.render(context, style, views))
     }
 }

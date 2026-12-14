@@ -17,6 +17,40 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WidgetAppearanceTest {
+    @Test fun previewMatchesSelectedWidgetAndSwitchesSize() {
+        ActivityScenario.launch(WidgetCenterActivity::class.java).use { scenario ->
+            scenario.onActivity { it.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.view_pager).setCurrentItem(1, false) }
+            onView(withText("外观")).perform(click())
+            onView(withText("查看 2×2")).perform(click())
+            onView(withText("查看 4×2")).perform(click())
+            onView(withText("取消")).perform(click())
+        }
+    }
+
+    @Test fun orientationAndCompactContent() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        val options = android.os.Bundle().apply {
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 280)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
+        }
+        val sizes = WidgetSizes.from(options)
+        assertEquals(WidgetBounds(150, 220), sizes.portrait)
+        assertEquals(WidgetBounds(280, 100), sizes.landscape)
+        val views = RemoteViews(context.packageName, R.layout.widget_next_course_compact)
+        views.setViewVisibility(R.id.row_secondary, View.VISIBLE)
+        val styled = sizes.render(context, WidgetAppearance(true, 70), views)
+        for (orientation in 1..2) {
+            val config = android.content.res.Configuration(context.resources.configuration)
+            config.orientation = orientation
+            val host = context.createConfigurationContext(config)
+            val root = styled.apply(host, FrameLayout(host))
+            assertEquals(if (orientation == 1) View.VISIBLE else View.GONE,
+                root.findViewById<View>(R.id.row_secondary).visibility)
+        }
+    }
+
     @Test fun cancelKeepsSavedStyle() {
         ActivityScenario.launch(WidgetCenterActivity::class.java).use { scenario ->
             lateinit var saved: WidgetAppearance

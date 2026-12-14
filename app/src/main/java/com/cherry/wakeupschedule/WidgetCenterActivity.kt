@@ -254,7 +254,9 @@ class WidgetCenterActivity : BaseActivity() {
     private fun showWidgetAppearance() {
         val original = WidgetAppearance.read(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val preview = layoutInflater.inflate(R.layout.widget_minimal_preview, content, false)
+        val page = pagerAdapter.widgetPages[binding.viewPager.currentItem]
+        var current = page
+        lateinit var preview: View
         val sample = android.widget.FrameLayout(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -262,7 +264,32 @@ class WidgetCenterActivity : BaseActivity() {
                     ThemeManager.currentPalette(context).surfaceContainerHigh)
             ).apply { cornerRadius = dp(18).toFloat() }
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            addView(preview, ViewGroup.LayoutParams.MATCH_PARENT, dp(158))
+        }
+        val title = android.widget.TextView(this).apply {
+            setTextColor(ThemeManager.currentPalette(context).onSurface)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            textSize = 14f
+        }
+        val header = LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = dp(42)
+            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        fun loadPreview() {
+            title.text = current.displayName
+            sample.removeAllViews()
+            preview = layoutInflater.inflate(current.previewLayoutRes, sample, false)
+            val w = if (current.sizeLabel == "2×2") 172 else 320
+            val h = if (current.sizeLabel == "4×4") 344 else 172
+            val cap = if (h > 200) 218 else 158
+            sample.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(cap + 24))
+            val child = preview
+            sample.addView(child, android.widget.FrameLayout.LayoutParams(dp(w), dp(h), android.view.Gravity.CENTER))
+            child.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val scale = minOf((sample.width - dp(24)).toFloat() / v.width, dp(cap).toFloat() / v.height)
+                v.scaleX = scale
+                v.scaleY = scale
+            }
         }
         val themed = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
             text = "跟随应用主题渐变"
@@ -285,6 +312,23 @@ class WidgetCenterActivity : BaseActivity() {
         }
         themed.setOnCheckedChangeListener { _, _ -> render() }
         slider.addOnChangeListener { _, _, _ -> render() }
+        page.smallVariant?.let { small ->
+            val swap = com.google.android.material.button.MaterialButton(
+                this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
+                text = "查看 ${small.sizeLabel}"
+                setOnClickListener {
+                    val other = current
+                    current = if (current == page) small else page
+                    text = "查看 ${other.sizeLabel}"
+                    loadPreview()
+                    render()
+                }
+            }
+            header.addView(swap)
+        }
+        loadPreview()
+        content.addView(header)
         content.addView(sample)
         content.addView(themed)
         content.addView(label)
@@ -295,7 +339,14 @@ class WidgetCenterActivity : BaseActivity() {
             textSize = 13f
         })
         render()
-        StyledDialog.Builder(this).title("小组件外观").view(content)
+        // 限制预览区高度，横屏和大字体下仍能访问底部操作。
+        val scroll = object : android.widget.ScrollView(this) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                val limit = (resources.configuration.screenHeightDp * resources.displayMetrics.density * .56f).roundToInt()
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
+            }
+        }.apply { addView(content) }
+        StyledDialog.Builder(this).title("小组件外观").view(scroll)
             .negativeButton("取消")
             .positiveButton("应用") {
                 if (selection() != original) {
