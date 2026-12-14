@@ -1,6 +1,9 @@
 package com.cherry.wakeupschedule
 
 import android.widget.EditText
+import com.cherry.wakeupschedule.service.ExamAlarms
+import com.cherry.wakeupschedule.model.ExamScheduleEntity
+import com.cherry.wakeupschedule.ui.screen.exam.ExamEvents
 import android.widget.LinearLayout
 import androidx.test.core.app.ActivityScenario
 import org.junit.Assert.assertTrue
@@ -27,6 +30,24 @@ class ToolScreensTest {
         }
         ActivityScenario.launch(ClassroomQueryActivity::class.java).use {
             it.onActivity { page -> assertTrue(page.findViewById<LinearLayout>(R.id.room_shortcuts).childCount >= 4) }
+        }
+    }
+
+    @Test fun reminderMovesAndCancels() {
+        val c = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val exam = ExamScheduleEntity(semesterId = 92, courseName = "测试考试", examTime = "2036-01-08(08:00-10:00)")
+        val changed = exam.copy(examTime = "2036-01-09(08:00-10:00)", classroom = "新教室")
+        val id = ExamEvents.key(exam)
+        try {
+            assertTrue(ExamAlarms.schedule(c, exam, 120))
+            ExamAlarms.reconcile(c, listOf(exam), listOf(changed))
+            assertTrue(ExamAlarms.minutes(c, id) == 120)
+            assertTrue(ExamAlarms.changes(c).getString(id, "")!!.contains("新教室"))
+            ExamAlarms.reconcile(c, listOf(changed), emptyList())
+            assertTrue(ExamAlarms.minutes(c, id) == -2)
+            assertTrue(!ExamAlarms.schedule(c, exam.copy(examTime = "2036-01-08"), 10))
+        } finally {
+            ExamAlarms.cancel(c, id)
         }
     }
 }

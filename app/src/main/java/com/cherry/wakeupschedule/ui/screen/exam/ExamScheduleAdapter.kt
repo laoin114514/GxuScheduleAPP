@@ -23,6 +23,7 @@ import com.google.android.material.color.MaterialColors
  */
 class ExamScheduleAdapter(private val detail: (ExamScheduleEntity) -> Unit) : RecyclerView.Adapter<ExamScheduleAdapter.ExamViewHolder>() {
 
+    var changes = emptySet<String>()
     private val items = mutableListOf<ExamScheduleEntity>()
     private var now: Long = 0L
 
@@ -76,7 +77,9 @@ class ExamScheduleAdapter(private val detail: (ExamScheduleEntity) -> Unit) : Re
             val outlineVariant = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOutlineVariant)
 
             itemView.setOnClickListener { detail(exam) }
-            courseName.text = exam.courseName
+            val warning = items.any { it.id != exam.id && ExamEvents.conflict(exam, it) == "时间冲突" }
+            courseName.text = listOfNotNull(if (warning) "冲突" else null,
+                if (ExamEvents.key(exam) in changes) "安排变更" else null, exam.courseName).joinToString(" · ")
             examName.text = exam.examName
             examName.visibility = if (exam.examName.isBlank()) View.GONE else View.VISIBLE
             val date = ExamScheduleStats.dateOf(exam.examTime)

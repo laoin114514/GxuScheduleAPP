@@ -34,10 +34,15 @@ object ExamScheduleImportService {
         // 学年/学期直接用实体字段，避免解析展示文案的字符串
         val year = semester.academicYear.substringBefore("-")
         val termCode = semester.termCode
-        val term = Term.fromCode(termCode) ?: Term.SPRING
+        val term = Term.fromCode(termCode) ?: return Result.failure(IllegalStateException("无法识别学期"))
+        val account = JwxtAuthManager.getBoundUsername()
 
         val result = JwxtAuthManager.doWithAuth { client ->
-            client.exams().schedules(year, term, PageQuery(1, PAGE_SIZE)).items
+            val page = client.exams().schedules(year, term, PageQuery(1, PAGE_SIZE))
+            check(page.totalPage <= 1 && (page.totalResult == 0 || page.totalResult == page.items.size)) {
+                "考试安排返回不完整，已保留上次结果"
+            }
+            page.items
         }
 
         // 与课表/成绩导入同款兜底：落库异常收敛为 Result.failure，不逃出协程导致闪退。
@@ -46,7 +51,7 @@ object ExamScheduleImportService {
                 val now = System.currentTimeMillis()
                 val exams = entries.map { it.toEntity(semester.id, now) }
                 ExamScheduleDataManager.getInstance(context)
-                    .replaceExamsForSemester(exams, semester.id)
+                    .replaceExamsForSemester(exams, semester.id, account)
                 exams.size
             }
         } catch (t: Throwable) {

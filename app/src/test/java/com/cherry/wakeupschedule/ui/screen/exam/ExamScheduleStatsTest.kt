@@ -183,4 +183,16 @@ class ExamScheduleStatsTest {
             ExamScheduleStats.locationLabel(exam(classroom = "", locations = "6B-301;6B-501"))
         )
     }
+
+    @Test fun conflictsAndCalendar() {
+        val a = exam(name = "数学,考试", time = "2026-07-16(08:00-09:00)")
+        val b = exam(name = "英语", time = "2026-07-16(09:00-10:00)")
+        assertEquals("间隔不足 30 分钟", ExamEvents.conflict(a, b))
+        assertEquals("时间冲突", ExamEvents.conflict(a, b.copy(examTime = a.examTime)))
+        assertEquals(ExamEvents.key(a), ExamEvents.key(a.copy(examTime = b.examTime, classroom = "新教室")))
+        val calendar = ExamEvents.ics(listOf(a,b,exam(time = "2026-07-16")))
+        assertEquals(2, calendar.split("BEGIN:VEVENT").size - 1)
+        assertTrue(calendar.contains("数学\\,考试"))
+        assertTrue(calendar.lines().all { it.toByteArray().size <= 75 })
+    }
 }

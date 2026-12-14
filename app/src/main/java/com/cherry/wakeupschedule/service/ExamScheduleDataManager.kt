@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
  */
 class ExamScheduleDataManager private constructor(context: Context) {
 
+    private val app = context.applicationContext
     private val db = AppDatabase.getInstance(context)
     private val dao = db.examScheduleDao()
 
@@ -33,12 +34,16 @@ class ExamScheduleDataManager private constructor(context: Context) {
         withContext(Dispatchers.IO) { dao.getExamsBySemesterId(semesterId) }
 
     /** 覆盖写入指定学期的考试安排（删旧 + 插新，同一事务内完成） */
-    suspend fun replaceExamsForSemester(exams: List<ExamScheduleEntity>, semesterId: Long) {
+    suspend fun replaceExamsForSemester(exams: List<ExamScheduleEntity>, semesterId: Long, account: String) {
         withContext(Dispatchers.IO) {
-            db.withTransaction {
+            val old = db.withTransaction {
+                check(account.isNotBlank() && account == JwxtAuthManager.getBoundUsername()) { "账号已切换" }
+                val previous = dao.getExamsBySemesterId(semesterId)
                 dao.deleteExamsBySemesterId(semesterId)
                 if (exams.isNotEmpty()) dao.insertExams(exams)
+                previous
             }
+            if (account == JwxtAuthManager.getBoundUsername()) ExamAlarms.reconcile(app, old, exams)
         }
     }
 
@@ -49,7 +54,7 @@ class ExamScheduleDataManager private constructor(context: Context) {
         }
 
     suspend fun clearAll() {
-        withContext(Dispatchers.IO) { dao.deleteAllExams() }
+        withContext(Dispatchers.IO) { dao.deleteAllExams(); ExamAlarms.clear(app) }
     }
 
     companion object {
