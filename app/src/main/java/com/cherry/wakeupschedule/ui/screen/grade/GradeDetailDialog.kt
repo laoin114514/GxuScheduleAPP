@@ -100,6 +100,7 @@ class GradeDetailDialog private constructor(
             if (detail.finalScore != null || detail.finalRatio != null)
                 addRow("期末成绩", detail.finalRatio?.let { "$it%" }, detail.finalScore)
             detail.passLine?.takeIf { it.isNotBlank() }?.let { addRow("期末强制达标线", null, "$it 分") }
+            var extra = false
             detail.rows.distinctBy { it.label to it.value }.forEach { row ->
                 val known = when (row.label.trim('【', '】', ' ')) {
                     "总评", "总评成绩" -> detail.totalScore != null
@@ -108,12 +109,24 @@ class GradeDetailDialog private constructor(
                     "期末强制达标线" -> detail.passLine != null
                     else -> false
                 }
-                if (!known) addRow(row.label, null, row.value)
+                if (!known) {
+                    extra = true
+                    addRow(row.label, null, row.value)
+                }
+            }
+            if (!extra) GradeStats.contributions(detail.usualScore, detail.usualRatio, detail.finalScore, detail.finalRatio)?.let { (a, b) ->
+                addRow("平时贡献", null, GradeStats.formatGpa(a))
+                addRow("期末贡献", null, GradeStats.formatGpa(b))
+                addRow("按比例试算", null, GradeStats.formatGpa(a + b))
             }
         }
 
         // 学分/绩点/教师/发布时间来自成绩列表条目，详情接口不返回
         val info = listOf(
+            "学期" to com.cherry.wakeupschedule.service.SemesterManager.getAll().find { it.id == grade.semesterId }?.label,
+            "考试性质" to grade.examNature,
+            "教学班" to grade.classId,
+            "状态" to if (GradeStats.isVoided(grade)) "作废" else null,
             "学分" to GradeStats.formatCreditValue(grade),
             "绩点" to grade.gradePoint.trim().ifBlank { null },
             "学分绩点" to grade.creditGradePoint,

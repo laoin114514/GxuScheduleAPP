@@ -25,6 +25,9 @@ import com.cherry.wakeupschedule.ui.component.themeColor
 import com.cherry.wakeupschedule.ui.screen.grade.GradeAdapter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeDetailDialog
 import com.cherry.wakeupschedule.ui.motion.Motion
+import androidx.core.widget.doAfterTextChanged
+import com.cherry.wakeupschedule.ui.screen.grade.GradeOrder
+import com.cherry.wakeupschedule.ui.screen.grade.ExamFilter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeFilter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeStats
 import com.cherry.wakeupschedule.ui.screen.grade.GradeSummary
@@ -58,6 +61,13 @@ class GradeQueryActivity : BaseActivity() {
     private lateinit var btnQuery: View
 
     private var currentFilter = GradeFilter.ALL
+    private var allTerms = false
+    private var hidden = false
+    private var query = ""
+    private var exam = ExamFilter.ALL
+    private var order = GradeOrder.SCORE
+    private var generation = 0L
+    private var querying = false
     private var sortDescending = true
 
     /** 当前学期全量成绩（不筛选），用于汇总 */
@@ -105,12 +115,17 @@ class GradeQueryActivity : BaseActivity() {
             actionView = findViewById(R.id.tv_status_action),
             listView = recycler,
             onLoadingChanged = { loading ->
-                btnQuery.isEnabled = !loading
+                btnQuery.isEnabled = !loading && !querying && !allTerms
             },
             loadingDimView = btnQuery
         )
 
-        adapter = GradeAdapter { showDetail(it) }
+        hidden = getPreferences(MODE_PRIVATE).getBoolean("hideScores", false)
+        adapter = GradeAdapter { if (hidden) toast("请先显示成绩") else showDetail(it) }
+        findViewById<TextView>(R.id.grade_search).doAfterTextChanged {
+            query = it.toString()
+            if (!querying && semesterGrades.isNotEmpty()) display()
+        }
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.adapter = adapter
 
@@ -162,6 +177,8 @@ class GradeQueryActivity : BaseActivity() {
     }
 
     private fun onSemesterSelected(semester: SemesterEntity) {
+        allTerms = false
+        buildFilterChips()
         gradeDataManager.selectSemester(semester.id)
         lifecycleScope.launch { renderGrades() }
     }
@@ -169,6 +186,7 @@ class GradeQueryActivity : BaseActivity() {
     // ── 查询（覆盖入库） ──────────────────────────────────
 
     private fun querySelectedSemester() {
+        if (querying || allTerms) return
         val semester = currentSemester()
         if (semester == null) {
             AppToast.warn(this, "请先选择学期")
@@ -179,10 +197,13 @@ class GradeQueryActivity : BaseActivity() {
             return
         }
         picker.collapse()
+        querying = true
+        generation++
         showStatus("正在从教务获取成绩…", loading = true)
 
         lifecycleScope.launch {
             val result = GradeImportService.fetchAndSaveGradesForSemester(this@GradeQueryActivity, semester)
+            querying = false
             result.onSuccess { count ->
                 if (count == 0) {
                     toast("该学期暂无成绩")
@@ -194,7 +215,7 @@ class GradeQueryActivity : BaseActivity() {
             }.onFailure { error ->
                 // 失败原因走浮层提示（CaptchaRequiredException 等已带友好文案）
                 AppToast.error(this@GradeQueryActivity, error.message ?: "查询失败")
-                if (semesterGrades.isEmpty()) {
+                if (semesterGrades.isEmpty() && !allTerms && currentSemester()?.id == semester.id) {
                     // 本来就没数据时，空态换成"失败 + 重试"，而不是继续显示"还没有成绩"
                     showStatus(
                         "查询失败：${error.message ?: "网络异常"}",
@@ -221,19 +242,31 @@ class GradeQueryActivity : BaseActivity() {
     // ── 渲染 ──────────────────────────────────────────────
 
     private suspend fun renderGrades(revealAfterFade: Boolean = false) {
-        val filterAtStart = currentFilter
-        val descendingAtStart = sortDescending
-        semesterGrades = gradeDataManager.loadGrades()
+        val request = ++generation
+        val data = if (allTerms) gradeDataManager.loadAllGrades() else gradeDataManager.loadGrades()
+        if (request != generation) return
+        semesterGrades = data
+        display(revealAfterFade)
+    }
 
-        renderSummaryNumbers(GradeStats.summarize(semesterGrades))
-
-        // 加载期间用户又切了筛选/排序：本次结果作废，等新的渲染（避免旧结果盖掉新结果）
-        if (filterAtStart != currentFilter || descendingAtStart != sortDescending) return
-
-        val visible = GradeStats.sort(
-            GradeStats.filter(semesterGrades, filterAtStart),
-            descending = descendingAtStart
-        )
+    private fun display(revealAfterFade: Boolean = false) {
+        adapter.hidden = hidden
+        adapter.labels = SemesterManager.getAll().associate { it.id to it.label }
+        val summary = GradeStats.summarize(semesterGrades)
+        renderSummaryNumbers(summary)
+        val filtered = GradeStats.search(semesterGrades, query, currentFilter, exam)
+        val visible = if (hidden) filtered.sortedBy { it.courseName } else GradeStats.sort(filtered, sortDescending, order)
+        val scope = if (allTerms) "全部已缓存学期" else currentSemester()?.label.orEmpty()
+        val sync = semesterGrades.maxOfOrNull { it.updatedAt }?.takeIf { it > 0 }
+            ?.let { android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", it) } ?: "—"
+        val passed = semesterGrades.count(GradeStats::isPassed)
+        val rate = if (summary.courseCount == 0) "—" else "${passed * 100 / summary.courseCount}%"
+        findViewById<TextView>(R.id.grade_scope).text = buildString {
+            append("$scope · 显示 ${visible.size}/${semesterGrades.size} 门")
+            if (!hidden) append(" · 全量加权 ${GradeStats.formatGpa(summary.weightedAverageScore)} · 通过率 $rate")
+            append("\n最近同步 $sync")
+        }
+        btnQuery.isEnabled = !allTerms && !querying
         // 状态层（loading/空态）正显示时：结果落位后等它淡出再播列表入场，顺序更自然；
         // 这种"数据落位"每次查询完成都值得播一次，不属于返回/转屏时的重复入场
         val statusWasShowing = status.isShowing
@@ -244,6 +277,7 @@ class GradeQueryActivity : BaseActivity() {
         )
 
         when {
+            semesterGrades.isEmpty() && allTerms -> showStatus("还没有缓存成绩，请选择学期查询", loading = false)
             semesterGrades.isEmpty() -> showStatus(
                 "该学期还没有成绩，点「查询」从教务获取",
                 loading = false,
@@ -257,7 +291,7 @@ class GradeQueryActivity : BaseActivity() {
                 }
             )
             visible.isEmpty() -> showStatus(
-                "没有符合「${currentFilter.label}」的成绩",
+                "没有匹配的成绩，请调整搜索或筛选条件",
                 loading = false,
                 iconRes = R.drawable.ic_mtrl_search
             )
@@ -332,6 +366,11 @@ class GradeQueryActivity : BaseActivity() {
     /** 汇总数字滚动：从上一次展示值滚到新值；无数据走「—」占位，不滚「0.00」 */
     private fun renderSummaryNumbers(summary: GradeSummary) {
         // 等宽数字：两个指标并排时数字宽度一致，切换学期时不会左右抖
+        if (hidden) {
+            shownGpa = animateMetric(gpaText, null, null) { "" }
+            shownCredits = animateMetric(creditsText, null, null) { "" }
+            return
+        }
         gpaText.fontFeatureSettings = "'tnum'"
         creditsText.fontFeatureSettings = "'tnum'"
         shownGpa = animateMetric(gpaText, summary.averageGpa?.toFloat(), shownGpa) { value ->
@@ -380,42 +419,59 @@ class GradeQueryActivity : BaseActivity() {
 
     private fun buildFilterChips() {
         filterRow.removeAllViews()
-        GradeFilter.values().forEach { filter ->
-            filterRow.addView(
-                createAppChip(
-                    label = filter.label,
-                    selected = filter == currentFilter,
-                    accent = if (filter == GradeFilter.FAILED) {
-                        themeColor(com.google.android.material.R.attr.colorError)
-                    } else null,
-                    leadingIcon = null
-                ) {
-                    currentFilter = filter
-                    buildFilterChips()
-                    reloadWithFade()
-                }
-            )
+        fun chip(label: String, selected: Boolean, action: () -> Unit) {
+            filterRow.addView(createAppChip(label = label, selected = selected, accent = null, leadingIcon = null) { action() })
         }
-
+        fun update() {
+            buildFilterChips()
+            if (!querying) display()
+        }
+        chip("全部已缓存学期", allTerms) {
+            allTerms = !allTerms
+            buildFilterChips()
+            lifecycleScope.launch { renderGrades() }
+        }
+        if (!hidden) chip(order.label + if (sortDescending) " ↓" else " ↑", false) {
+            val choices = GradeOrder.values().flatMap { listOf(it.label + " ↓", it.label + " ↑") }
+            StyledDialog.Builder(this).title("排序").items(choices) {
+                order = GradeOrder.values()[it / 2]
+                sortDescending = it % 2 == 0
+                update()
+            }.show()
+        }
+        chip(exam.label, exam != ExamFilter.ALL) {
+            StyledDialog.Builder(this).title("考试性质").items(ExamFilter.values().map {
+                if (it == ExamFilter.ALL) "全部" else it.label
+            }) {
+                exam = ExamFilter.values()[it]
+                update()
+            }.show()
+        }
         filterRow.addView(createChipDivider())
-
-        filterRow.addView(
-            createAppChip(
-                label = if (sortDescending) "成绩从高到低" else "成绩从低到高",
-                selected = false,
-                accent = null,
-                leadingIcon = R.drawable.ic_mtrl_swap_horiz
-            ) {
-                sortDescending = !sortDescending
+        GradeFilter.values().filterNot { hidden && it == GradeFilter.FAILED }.forEach { filter ->
+            chip(filter.label, filter == currentFilter) {
+                currentFilter = filter
                 buildFilterChips()
-                reloadWithFade()
+                if (!querying) reloadWithFade()
             }
-        )
+        }
     }
 
     // ── 成绩详情 ──────────────────────────────────────────
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add(if (hidden) "显示成绩" else "隐藏成绩").apply {
+            setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM)
+            setOnMenuItemClickListener {
+                hidden = !hidden
+                getPreferences(MODE_PRIVATE).edit().putBoolean("hideScores", hidden).apply()
+                if (currentFilter == GradeFilter.FAILED) currentFilter = GradeFilter.ALL
+                title = if (hidden) "显示成绩" else "隐藏成绩"
+                buildFilterChips()
+                display()
+                true
+            }
+        }
         menu.add("缓存本学期详情").setOnMenuItemClickListener {
             val semester = currentSemester()
             val grades = semesterGrades.filter { it.semesterId == semester?.id }

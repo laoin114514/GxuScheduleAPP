@@ -64,7 +64,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:ellipsize="end"
-                        android:maxLines="1"
+                        android:maxLines="3"
                         android:textSize="@dimen/text_subtitle"
                         android:textStyle="bold"
                         android:textColor="?attr/colorOnSurface" />
@@ -93,7 +93,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="8dp"
-                        android:maxLines="1"
+                        android:maxLines="3"
                         android:ellipsize="end"
                         android:textSize="@dimen/text_caption"
                         android:textColor="?attr/colorOnSurfaceVariant" />

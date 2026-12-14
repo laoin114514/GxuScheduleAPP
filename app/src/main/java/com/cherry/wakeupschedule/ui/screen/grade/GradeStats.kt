@@ -9,7 +9,13 @@ enum class GradeFilter(val label: String) {
     ALL("全部"),
     REQUIRED("必修"),
     ELECTIVE("选修"),
-    FAILED("不及格")
+    FAILED("不及格"), PRACTICE("实践"), INVALID("作废"), OTHER("未分类")
+}
+
+enum class GradeOrder(val label: String) { SCORE("分数"), GPA("绩点"), CREDIT("学分"), DATE("发布时间") }
+
+enum class ExamFilter(val label: String) {
+    ALL("考试性质"), MAKEUP("补考"), RETAKE("重修"), NORMAL("正常")
 }
 
 /**
@@ -82,7 +88,7 @@ object GradeStats {
     }
 
     fun isPassed(grade: GradeEntity): Boolean {
-        if (isVoided(grade) || grade.score.isBlank()) return false
+        if (isVoided(grade) || (grade.score.isBlank() && grade.percentageScore.isBlank())) return false
         val numeric = numericScore(grade)
         if (numeric != null) return numeric >= PASS_SCORE
         return !isFailedGradeText(grade)
@@ -103,8 +109,8 @@ object GradeStats {
      */
     fun isElective(grade: GradeEntity): Boolean = matches(grade, "选修")
 
-    /** 非选修即必修（与教务的二元划分一致） */
-    fun isRequired(grade: GradeEntity): Boolean = !isElective(grade)
+
+    fun isRequired(grade: GradeEntity): Boolean = !isElective(grade) && (matches(grade, "必修") || matches(grade, "核心课"))
 
     /** 列表里展示的类别文案：课程性质 → 课程类别 → 课程标记 */
     fun categoryLabel(grade: GradeEntity): String = when {
@@ -134,19 +140,41 @@ object GradeStats {
         GradeFilter.ALL -> grades
         GradeFilter.REQUIRED -> grades.filter { isRequired(it) }
         GradeFilter.ELECTIVE -> grades.filter { isElective(it) }
+        GradeFilter.PRACTICE -> grades.filter { matches(it, "实践") || matches(it, "实验") }
+        GradeFilter.INVALID -> grades.filter(::isVoided)
+        GradeFilter.OTHER -> grades.filter { !isRequired(it) && !isElective(it) && !matches(it, "实践") && !matches(it, "实验") }
         GradeFilter.FAILED -> grades.filter { isFailed(it) }
     }
 
-    /** 按分数排序；等级制课程（无数值成绩）统一排在末尾 */
-    fun sort(grades: List<GradeEntity>, descending: Boolean): List<GradeEntity> =
-        grades.sortedWith(
-            compareBy<GradeEntity> { numericScore(it) == null }
-                .thenComparator { a, b ->
-                    val sa = numericScore(a) ?: 0.0
-                    val sb = numericScore(b) ?: 0.0
-                    if (descending) sb.compareTo(sa) else sa.compareTo(sb)
-                }
-        )
+    fun search(grades: List<GradeEntity>, query: String, filter: GradeFilter, exam: ExamFilter): List<GradeEntity> {
+        val term = query.trim()
+        return filter(grades, filter).filter {
+            (exam == ExamFilter.ALL || it.examNature.contains(exam.label)) &&
+                (it.courseName.contains(term, true) || it.teacherName.contains(term, true))
+        }
+    }
+
+    fun sort(grades: List<GradeEntity>, descending: Boolean, order: GradeOrder = GradeOrder.SCORE): List<GradeEntity> {
+        fun key(g: GradeEntity): Double? = when (order) {
+            GradeOrder.SCORE -> numericScore(g)
+            GradeOrder.GPA -> parseNumber(g.gradePoint)
+            GradeOrder.CREDIT -> parseNumber(g.credits)
+            GradeOrder.DATE -> g.publishedAt.filter { it.isDigit() }.takeIf { it.length >= 8 }
+                ?.take(14)?.padEnd(14, '0')?.toDoubleOrNull()
+        }
+        return grades.sortedWith(compareBy<GradeEntity> { key(it) == null }.thenComparator { a, b ->
+            if (descending) compareValues(key(b), key(a)) else compareValues(key(a), key(b))
+        })
+    }
+
+    fun contributions(usual: String?, ur: String?, final: String?, fr: String?): Pair<Double, Double>? {
+        val values = listOf(usual, ur, final, fr).map {
+            it?.trim()?.toDoubleOrNull()?.takeIf { n -> n in 0.0..100.0 } ?: return null
+        }
+        val (a, b, c, d) = values
+        if (kotlin.math.abs(b + d - 100) > 0.000001) return null
+        return a * b / 100 to c * d / 100
+    }
 
     // ── 汇总 ──────────────────────────────────────────────
 
