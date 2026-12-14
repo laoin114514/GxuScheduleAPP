@@ -220,4 +220,14 @@ class GpaCalcTest {
         assertNull(row.simulation(false, emptyList()))
         assertEquals(3.5, row.simulation(true, listOf(grade.copy(scoreVoided = "是")))!!.gradePoint, 0.0001)
     }
+
+    @Test fun bandsAndContribution() {
+        val a = grade(score = "90", credits = "2", creditGpa = "8")
+        val b = grade(score = "良", credits = "2", creditGpa = "6")
+        assertEquals("等级及其他非数字成绩", AcademicAnalysis.band(b))
+        assertEquals("90 分及以上", AcademicAnalysis.band(a))
+        val impact = AcademicAnalysis.contribution(a, GradeStats.summarize(listOf(a,b)))
+        org.junit.Assert.assertTrue(impact.contains("移除后 3.00（-0.500）"))
+        assertEquals("暂无数据", AcademicAnalysis.summary(emptyList()))
+    }
 }

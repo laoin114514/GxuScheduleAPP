@@ -539,6 +539,17 @@ class GradeQueryActivity : BaseActivity() {
         dialog.findViewById<View>(R.id.btn_grade_course).setOnClickListener {
             courseTimes(grade.semesterId, grade.courseName)
         }
+        dialog.findViewById<View>(R.id.btn_grade_impact).setOnClickListener {
+            lifecycleScope.launch {
+                val data = gradeDataManager.loadAllGrades()
+                if (!dialog.isShowing) return@launch
+                val current = data.find { it.id == grade.id }
+                if (current == null) toast("成绩已刷新，请重新打开详情")
+                else StyledDialog.Builder(this@GradeQueryActivity).title("全部学期 · 绩点贡献")
+                    .view(detailText(com.cherry.wakeupschedule.ui.screen.grade.AcademicAnalysis.contribution(current, GradeStats.summarize(data))))
+                    .positiveButton("关闭") {}.show()
+            }
+        }
         val record = GradeDetails.Record(this, grade)
         var lastSync = ""
         fun load(force: Boolean) {

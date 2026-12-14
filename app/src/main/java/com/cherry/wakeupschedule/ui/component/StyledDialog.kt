@@ -200,9 +200,10 @@ class StyledDialog private constructor(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp2px(48)
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp2px(16), 0, dp2px(16), 0)
+            minimumHeight = dp2px(48)
+            setPadding(dp2px(16), dp2px(6), dp2px(16), dp2px(6))
 
             val tv = TextView(context).apply {
                 text = label

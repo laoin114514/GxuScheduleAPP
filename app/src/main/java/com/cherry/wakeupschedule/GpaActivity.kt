@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.screen.grade.AcademicAnalysis
 import com.cherry.wakeupschedule.ui.screen.grade.PlanRow
 import androidx.lifecycle.repeatOnLifecycle
 import com.cherry.wakeupschedule.model.AppDatabase
@@ -158,6 +159,7 @@ class GpaActivity : BaseActivity() {
         btnSpinner.setIndicatorColor(themeColor(com.google.android.material.R.attr.colorOnPrimary))
 
         val actions = findViewById<LinearLayout>(R.id.gpa_actions)
+        actions.addView(createAppChip("学业分析", false) { analysis() })
         actions.addView(createAppChip("目标绩点", false) { targets(GradeStats.summarize(allGrades)) })
         actions.addView(createAppChip("期末反推", false) { targets() })
         actions.addView(createAppChip("本学期预测", false) { forecast() })
@@ -179,8 +181,44 @@ class GpaActivity : BaseActivity() {
         }
     }
 
+    private fun analysis() {
+        val terms = semesters.sortedBy { it.sortOrder }
+        val snapshot = allGrades
+        val titles = terms.map { term ->
+            val data = snapshot.filter { it.semesterId == term.id }
+            if (data.isEmpty()) "${term.label} · 暂无数据" else {
+                val ids = terms.filter { it.sortOrder <= term.sortOrder }.map { it.id }.toSet()
+                val total = GradeStats.summarize(snapshot.filter { it.semesterId in ids })
+                val local = GradeStats.summarize(data)
+                "${term.label} · 学期 ${GradeStats.formatGpa(local.averageGpa)} · 累计 ${GradeStats.formatGpa(total.averageGpa)}"
+            }
+        }
+        StyledDialog.Builder(this).title("绩点趋势 · 选择统计范围")
+            .items(listOf("全部已缓存学期") + titles) { index ->
+                val term = terms.getOrNull(index - 1)
+                val grades = snapshot.filter { term == null || term.id == it.semesterId }
+                if (grades.isEmpty()) toast("该范围暂无成绩")
+                else distribution(term?.label ?: "全部学期", grades)
+            }.show()
+    }
+
+    private fun distribution(title: String, grades: List<GradeEntity>) {
+        val categories = linkedMapOf("全部" to grades, "必修" to grades.filter(GradeStats::isRequired),
+            "选修" to grades.filter(GradeStats::isElective),
+            "其他性质" to grades.filter { !GradeStats.isRequired(it) && !GradeStats.isElective(it) })
+        val bands = grades.groupBy(AcademicAnalysis::band)
+        val labels = categories.map { (name, list) -> "$name · ${AcademicAnalysis.summary(list)}" } +
+            bands.map { (name, list) -> "$name · ${list.size} 门" }
+        val groups = categories.toList() + bands.toList()
+        StyledDialog.Builder(this).title("$title · 成绩分析").items(labels) { index ->
+            val (name, list) = groups[index]
+            if (list.isEmpty()) toast("该分类暂无成绩") else ledger("$title · $name", list)
+        }.show()
+    }
+
     private fun ledger(scope: String, grades: List<GradeEntity>) {
         val summary = GradeStats.summarize(grades)
+        val cumulative = GradeStats.summarize(allGrades)
         val lines = buildString {
             appendLine("已获 ${GradeStats.formatCredits(summary.totalCredits)} 学分")
             appendLine("绩点计入 ${GradeStats.formatCredits(summary.gpaCredits)} 学分 · 加权计入 ${GradeStats.formatCredits(summary.weightedCredits)} 学分")
@@ -191,7 +229,8 @@ class GpaActivity : BaseActivity() {
                 val term = semesters.find { it.id == g.semesterId }?.label.orEmpty()
                 appendLine("\n$term · ${g.courseName} ${g.examNature}")
                 appendLine("${GradeStats.formatCreditBadge(g)} · 绩点 ${g.gradePoint.ifBlank { "—" }} · 学分绩点 ${g.creditGradePoint.ifBlank { "—" }}")
-                appendLine(GradeStats.exclusion(g)?.let { "未计绩点 · $it" } ?: "已计入绩点")
+                appendLine("总评 ${g.score.ifBlank { g.percentageScore }.ifBlank { "—" }}")
+                appendLine(AcademicAnalysis.contribution(g, cumulative))
             }
         }
         StyledDialog.Builder(this).title("$scope · 计算明细").view(detailText(lines)).positiveButton("关闭") {}.show()
