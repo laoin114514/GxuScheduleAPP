@@ -1,6 +1,7 @@
 package com.cherry.wakeupschedule.ui.screen.grade
 
 import android.app.Dialog
+import com.cherry.wakeupschedule.targets
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -100,6 +101,7 @@ class GradeDetailDialog private constructor(
         if (!isShowing) return
         content.visibility = View.VISIBLE
         content.removeAllViews()
+        findViewById<View>(R.id.btn_grade_target).setOnClickListener { context.targets(detail = detail) }
         val score = grade.score.ifBlank { grade.percentageScore }.ifBlank { detail?.totalScore ?: "—" }
         addRow("总评成绩", null, score, highlight = true)
         if (detail != null) {

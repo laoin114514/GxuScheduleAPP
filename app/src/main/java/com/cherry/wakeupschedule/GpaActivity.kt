@@ -156,6 +156,9 @@ class GpaActivity : BaseActivity() {
         btnSpinner.isIndeterminate = true
         btnSpinner.setIndicatorColor(themeColor(com.google.android.material.R.attr.colorOnPrimary))
 
+        val actions = findViewById<LinearLayout>(R.id.gpa_actions)
+        actions.addView(createAppChip("目标绩点", false) { targets(GradeStats.summarize(allGrades)) })
+        actions.addView(createAppChip("期末反推", false) { targets() })
         buildModeChips()
         addSimRow(focus = false)
         renderSummary()
