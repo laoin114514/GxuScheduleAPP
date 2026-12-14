@@ -238,7 +238,9 @@ class ToolsFragment : Fragment() {
             highlights = buildList {
                 if (count > 0) add(tools.getValue("grades").copy(title = "$count 条成绩动态", subtitle = "点按查看未读记录"))
                 if (next != null) add(tools.getValue("exams").copy(title = next.courseName,
-                    subtitle = ExamScheduleStats.countdown(next, System.currentTimeMillis())))
+                    subtitle = ExamScheduleStats.countdown(next, System.currentTimeMillis()), onClick = { ctx ->
+                        ctx.startActivity(Intent(ctx, ExamScheduleActivity::class.java).putExtra("exam_term", next.semesterId))
+                    }))
                 if (remaining > 0) add(ToolItem("today", "今天还有 $remaining 门课", "查看课表",
                     R.drawable.ic_mtrl_event_note, onClick = { goTab(R.id.nav_schedule) }))
                 if (rooms.isNotEmpty()) add(tools.getValue("classroom").copy(title = "收藏教室", subtitle = rooms.sorted().take(2).joinToString(" · ")))

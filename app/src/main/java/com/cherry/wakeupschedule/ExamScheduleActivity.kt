@@ -180,7 +180,8 @@ class ExamScheduleActivity : BaseActivity() {
         lifecycleScope.launch {
             val counts = examDataManager.getSemesterExamCounts()
             // 初始选中：上次选的 → 全局当前学期 → 首个已有缓存的学期 → 第一个
-            val selected = examDataManager.selectedSemesterId
+            val selected = intent.getLongExtra("exam_term", 0L).takeIf { id -> semesters.any { it.id == id } }
+                ?: examDataManager.selectedSemesterId
                 .takeIf { id -> semesters.any { it.id == id } }
                 ?: SemesterManager.getCurrent()?.id
                 ?: counts.keys.firstOrNull()
@@ -388,16 +389,18 @@ class ExamScheduleActivity : BaseActivity() {
             val days = java.time.temporal.ChronoUnit.DAYS.between(first, date)
             (days / 7 + 1).takeIf { days >= 0 && it <= term.totalWeeks }
         } else null
-        val lines = listOfNotNull(
-            ExamScheduleStats.countdown(exam, System.currentTimeMillis()),
-            exam.examName, exam.examTime, week?.let { "第 ${it} 教学周" },
-            if (start != null && end != null) "时长  ${(end - start) / 60000} 分钟" else null,
-            "考场  ${ExamScheduleStats.locationLabel(exam)}",
-            "课程代码" to exam.courseCode, "教师" to exam.teacher, "教学班" to exam.teachingClassName,
-            "学分" to exam.credits, "考核方式" to exam.assessmentMethod, "备注" to note
-        ).mapNotNull {
-            if (it is Pair<*, *>) it.second.toString().takeIf(String::isNotBlank)?.let { v -> "${it.first}  $v" }
-            else it.toString().takeIf(String::isNotBlank)
+        val lines = buildList {
+            add(ExamScheduleStats.countdown(exam, System.currentTimeMillis()))
+            if (exam.examName.isNotBlank()) add(exam.examName)
+            if (exam.examTime.isNotBlank()) add(exam.examTime)
+            if (week != null) add("第 $week 教学周")
+            if (start != null && end != null) add("时长  ${(end - start) / 60000} 分钟")
+            add("考场  ${ExamScheduleStats.locationLabel(exam)}")
+            for ((label, value) in listOf("课程代码" to exam.courseCode, "教师" to exam.teacher,
+                "教学班" to exam.teachingClassName, "学分" to exam.credits, "考核方式" to exam.assessmentMethod,
+                "备注" to note)) {
+                if (value.isNotBlank()) add("$label  $value")
+            }
         }
         val eventId = ExamEvents.key(exam)
         val change = ExamAlarms.changes(this).getString(eventId, null)

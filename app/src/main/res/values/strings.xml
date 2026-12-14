@@ -245,4 +245,5 @@
     <string name="sheet_close">收起面板</string>
     <string name="back_to_this_week">回本周</string>
     <string name="tools_show_all">查看全部工具</string>
+    <string name="widget_exam_description">考试倒计时、考场和下一场安排</string>
 </resources>

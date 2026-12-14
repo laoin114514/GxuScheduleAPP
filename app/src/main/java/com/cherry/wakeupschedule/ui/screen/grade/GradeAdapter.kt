@@ -18,6 +18,7 @@ class GradeAdapter(
     private val onItemClick: (GradeEntity) -> Unit
 ) : RecyclerView.Adapter<GradeAdapter.GradeViewHolder>() {
 
+    var courseColors = emptyMap<Pair<Long, String>, Int>()
     var hidden = false
     var labels = emptyMap<Long, String>()
     private val colors = com.cherry.wakeupschedule.ui.theme.ThemeManager.getCourseColors()
@@ -83,7 +84,9 @@ class GradeAdapter(
 
             // 红卡变体：左侧红条 + 红色描边 + 课程名前的警示图标
             failBar.visibility = View.VISIBLE
-            failBar.setBackgroundColor(if (failed) errorColor else colors[(grade.courseName.hashCode() and Int.MAX_VALUE) % colors.size])
+            val original = courseColors[grade.semesterId to grade.courseName]
+            val index = original?.takeIf { it > 0 }?.minus(1) ?: (grade.courseName.hashCode() and Int.MAX_VALUE)
+            failBar.setBackgroundColor(colors[index % colors.size])
             failIcon.visibility = if (failed) View.VISIBLE else View.GONE
             retake.visibility = View.GONE
             card.strokeColor = if (failed) ColorUtils.setAlphaComponent(errorColor, 0x4D) else outlineColor

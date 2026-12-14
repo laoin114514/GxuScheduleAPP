@@ -1,6 +1,11 @@
 package com.cherry.wakeupschedule
 
 import android.widget.EditText
+import com.cherry.wakeupschedule.ui.screen.grade.GradeDetailDialog
+import com.cherry.wakeupschedule.ui.screen.grade.GradeAdapter
+import com.gxu.jwxt.model.GradeDetail
+import com.cherry.wakeupschedule.ui.screen.grade.GradeExport
+import com.cherry.wakeupschedule.model.GradeEntity
 import com.cherry.wakeupschedule.service.ExamAlarms
 import com.cherry.wakeupschedule.model.ExamScheduleEntity
 import com.cherry.wakeupschedule.ui.screen.exam.ExamEvents
@@ -63,6 +68,75 @@ class ToolScreensTest {
                     search.setText(query)
                     assertTrue(query, list.adapter!!.itemCount > 0)
                 }
+            }
+        }
+    }
+
+    @Test fun exportExcludesIdentifiers() {
+        val item = GradeEntity(semesterId = 8, courseName = "=测试,课程", studentId = "private-id",
+            classId = "private-class", score = "80")
+        val data = GradeExport.rows(List(90) { item }, mapOf(8L to "大二下"))
+        val csv = GradeExport.csv(data)
+        assertTrue(!csv.contains("private-") && csv.contains("'=测试"))
+        val bytes = java.io.ByteArrayOutputStream()
+        GradeExport.pdf(data, bytes)
+        assertTrue(bytes.toByteArray().take(4).toByteArray().decodeToString() == "%PDF")
+    }
+
+    @Test fun toolLayoutsInEveryPalette() {
+        ActivityScenario.launch(GpaActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val styles = listOf(R.style.ThemeOverlay_WakeupSchedule_Palette0, R.style.ThemeOverlay_WakeupSchedule_Palette1,
+                    R.style.ThemeOverlay_WakeupSchedule_Palette2, R.style.ThemeOverlay_WakeupSchedule_Palette3,
+                    R.style.ThemeOverlay_WakeupSchedule_Palette4)
+                for (night in listOf(16, 32)) for (style in styles) for (width in listOf(320, 840)) {
+                    val config = android.content.res.Configuration(activity.resources.configuration).apply {
+                        uiMode = (uiMode and 48.inv()) or night
+                        screenWidthDp = width
+                        orientation = if (width == 320) 1 else 2
+                        fontScale = 2f
+                    }
+                    val context = android.view.ContextThemeWrapper(activity, R.style.Theme_WakeupSchedule)
+                    context.applyOverrideConfiguration(config)
+                    context.theme.applyStyle(style, true)
+                    for (layout in listOf(R.layout.activity_grade_query, R.layout.activity_exam_schedule,
+                            R.layout.activity_classroom_query, R.layout.activity_level_exam, R.layout.activity_gpa)) {
+                        val root = activity.layoutInflater.cloneInContext(context).inflate(layout, null)
+                        val px = (width * context.resources.displayMetrics.density).toInt()
+                        root.measure(android.view.View.MeasureSpec.makeMeasureSpec(px, android.view.View.MeasureSpec.EXACTLY),
+                            android.view.View.MeasureSpec.makeMeasureSpec(1600, android.view.View.MeasureSpec.EXACTLY))
+                        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                        assertTrue(root.measuredWidth == px)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun gradePrivacyAndDetails() {
+        ActivityScenario.launch(GradeQueryActivity::class.java).use { scenario ->
+            scenario.onActivity { page ->
+                val grade = GradeEntity(semesterId = 8, courseName = "示例", score = "55", gradePoint = "0")
+                val adapter = GradeAdapter {}
+                adapter.submit(listOf(grade))
+                val holder = adapter.onCreateViewHolder(android.widget.FrameLayout(page), 0)
+                adapter.onBindViewHolder(holder, 0)
+                val score = holder.itemView.findViewById<android.widget.TextView>(R.id.tv_score)
+                assertTrue(score.text == "55")
+                adapter.hidden = true
+                adapter.onBindViewHolder(holder, 0)
+                assertTrue(score.text == "••")
+                assertTrue(holder.itemView.findViewById<android.view.View>(R.id.iv_fail_icon).visibility == android.view.View.GONE)
+                val dialog = GradeDetailDialog.show(page, grade)
+                try {
+                    dialog.bind(GradeDetail().apply {
+                        usualScore = "80"
+                        usualRatio = "40"
+                        finalScore = "70"
+                        finalRatio = "60"
+                    })
+                    assertTrue(dialog.findViewById<LinearLayout>(R.id.ll_content).childCount >= 6)
+                } finally { dialog.dismiss() }
             }
         }
     }

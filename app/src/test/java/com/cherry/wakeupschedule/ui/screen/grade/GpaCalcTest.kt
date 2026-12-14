@@ -203,7 +203,7 @@ class GpaCalcTest {
     }
 
     @Test fun denominatorsAndUnreleasedGrades() {
-        val data = listOf(grade(score = "", credits = "5"), grade(score = "优", credits = "1", creditGpa = "4"),
+        val data = listOf(grade(score = "未出分", credits = "4"), grade(score = "", credits = "5"), grade(score = "优", credits = "1", creditGpa = "4"),
             grade(score = "90", credits = "3", creditGpa = ""), grade(score = "90", credits = "0"))
         val summary = GradeStats.summarize(data)
         assertEquals(4.0, summary.totalCredits, 0.00001)

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_backplate" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:src="@drawable/bg_widget_card"
+        android:importantForAccessibility="no" android:scaleType="fitXY" />
+    <LinearLayout android:id="@+id/widget_container" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:padding="12dp"
+        android:orientation="vertical" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/exam_widget_label" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content"
+                android:textColor="@color/widget_accent" android:textStyle="bold"
+                android:textSize="14sp" android:maxLines="1" android:text="距开考 · 2 天 3 小时" />
+            <Chronometer android:id="@+id/exam_widget_clock" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textSize="17sp" android:textStyle="bold"
+                android:textColor="@color/widget_text_title" android:visibility="gone" />
+        </LinearLayout>
+        <TextView android:id="@+id/exam_widget_title" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="3dp"
+            android:maxLines="1" android:ellipsize="end" android:textSize="18sp" android:textStyle="bold"
+            android:textColor="@color/widget_text_title" android:text="高等数学" />
+        <TextView android:id="@+id/exam_widget_place" android:text="教学楼 301 · 06-24 09:00–11:00" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
+            android:textSize="13sp" android:textColor="@color/widget_text_secondary" />
+        <TextView android:id="@+id/exam_widget_next" android:text="下一场 · 大学英语  06-26 15:00" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            android:maxLines="1" android:ellipsize="end" android:textSize="12sp"
+            android:textColor="@color/widget_text_weak" />
+    </LinearLayout>
+</FrameLayout>

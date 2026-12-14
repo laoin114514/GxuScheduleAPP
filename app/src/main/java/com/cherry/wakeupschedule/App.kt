@@ -152,6 +152,10 @@ class App : Application() {
                 context ?: return
                 // 桌面没有任何小组件实例时，这一分钟的刷新没有任何可见效果：
                 // 4 次广播 + 后续 AppWidgetManager IPC 全是无用功，直接跳过（判断走内存缓存，成本接近零）
+                if (com.cherry.wakeupschedule.widget.WidgetPresence.isPresent(context,
+                        com.cherry.wakeupschedule.widget.ExamWidgetProvider::class.java)) {
+                    com.cherry.wakeupschedule.widget.ExamWidgetProvider.update(context)
+                }
                 if (!ScheduleWidgetUpdateService.hasAnyWidget(context)) return
                 ScheduleWidgetProvider.triggerUpdate(context)
                 ScheduleWideWidgetProvider.triggerUpdate(context)

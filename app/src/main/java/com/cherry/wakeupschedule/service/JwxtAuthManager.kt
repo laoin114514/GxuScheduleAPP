@@ -468,6 +468,7 @@ object JwxtAuthManager {
         ExamAlarms.clear(App.instance)
         GradeDetails.clear()
         JwxtAccountManager.clear()
+        com.cherry.wakeupschedule.widget.ExamWidgetProvider.update(App.instance)
         // 清除持久化会话与健康档案，避免残留 cookie / 节点记录影响下次绑定
         RoomCookieJar.clear()
         JwxtSessionHealthStore.clear()

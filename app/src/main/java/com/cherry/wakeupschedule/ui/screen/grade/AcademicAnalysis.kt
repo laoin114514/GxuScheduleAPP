@@ -6,7 +6,7 @@ import java.util.Locale
 internal object AcademicAnalysis {
     fun band(g: GradeEntity): String {
         if (GradeStats.isVoided(g)) return "作废"
-        if (g.score.isBlank() && g.percentageScore.isBlank()) return "未出分"
+        if (!GradeStats.hasScore(g)) return "未出分"
         if (g.score.isNotBlank() && g.score.trim().toDoubleOrNull() == null) return "等级及其他非数字成绩"
         val score = GradeStats.numericScore(g) ?: return "等级及其他非数字成绩"
         return when {

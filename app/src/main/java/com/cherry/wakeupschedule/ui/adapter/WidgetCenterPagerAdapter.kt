@@ -1,6 +1,8 @@
 package com.cherry.wakeupschedule.ui.adapter
 
 import android.util.SparseIntArray
+import com.cherry.wakeupschedule.databinding.PageWidgetCenterExamBinding
+import com.cherry.wakeupschedule.widget.ExamWidgetProvider
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.annotation.LayoutRes
@@ -52,7 +54,7 @@ class WidgetCenterPagerAdapter(
     private val onAddClick: (WidgetPage) -> Unit
 ) : RecyclerView.Adapter<WidgetCenterPagerAdapter.PageHolder>() {
 
-    /** 4 个小组件页，顺序即页面顺序 */
+    /** 5 个小组件页，顺序即页面顺序 */
     val widgetPages: List<WidgetPage> = listOf(
         WidgetPage(
             "下课倒计时", "下课倒计时",
@@ -85,6 +87,8 @@ class WidgetCenterPagerAdapter(
                 sizeLabel = "2×2"
             )
         ),
+        WidgetPage("考试倒计时", "考试倒计时", ExamWidgetProvider::class.java,
+            R.layout.widget_exam_preview, sizeLabel = "4×2"),
     )
 
     /** Provider → 桌面上已添加的个数 */
@@ -114,6 +118,8 @@ class WidgetCenterPagerAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
         val inflater = LayoutInflater.from(parent.context)
         return when (viewType) {
+            PAGE_EXAM -> PageWidgetCenterExamBinding.inflate(inflater, parent, false)
+                .let { PageHolder(it, listOf(it.footerAdd to widgetPages[PAGE_EXAM])) }
             PAGE_MINIMAL -> PageWidgetCenterMinimalBinding.inflate(inflater, parent, false)
                 .let { PageHolder(it, listOf(it.footerAdd to widgetPages[PAGE_MINIMAL])) }
 
@@ -205,5 +211,6 @@ class WidgetCenterPagerAdapter(
         private const val PAGE_TODAY = 1
         private const val PAGE_WEEK = 2
         private const val PAGE_NEXT = 3
+        private const val PAGE_EXAM = 4
     }
 }

@@ -72,6 +72,11 @@ object GradeStats {
 
     fun isVoided(grade: GradeEntity): Boolean = grade.scoreVoided.trim() == VOIDED_YES
 
+    fun hasScore(grade: GradeEntity): Boolean {
+        if (numericScore(grade) != null) return true
+        return grade.score.trim() !in setOf("", "—", "--", "未出分", "待录入", "未录入", "待定", "暂无")
+    }
+
     /** 百分制成绩优先，其次看成绩本身；两者都不是数值时返回 null（等级制） */
     fun numericScore(grade: GradeEntity): Double? =
         parseNumber(grade.percentageScore) ?: parseNumber(grade.score)
@@ -91,7 +96,7 @@ object GradeStats {
     }
 
     fun isPassed(grade: GradeEntity): Boolean {
-        if (isVoided(grade) || (grade.score.isBlank() && grade.percentageScore.isBlank())) return false
+        if (isVoided(grade) || !hasScore(grade)) return false
         val numeric = numericScore(grade)
         if (numeric != null) return numeric >= PASS_SCORE
         return !isFailedGradeText(grade)
@@ -181,19 +186,19 @@ object GradeStats {
 
     // ── 汇总 ──────────────────────────────────────────────
 
-    /**
-     * 汇总成绩。[simulated] 为模拟试算的假设课程（默认为空，行为与只有真实成绩时完全一致）。
-     *
-     * 加权平均分只由真实课程贡献：模拟课程只给出学分/绩点，没有百分制成绩，混算会改变口径。
-     */
     fun exclusion(grade: GradeEntity): String? = when {
         isVoided(grade) -> "作废"
-        grade.score.isBlank() && grade.percentageScore.isBlank() -> "未出分"
+        !hasScore(grade) -> "未出分"
         (parseNumber(grade.credits) ?: 0.0) <= 0 -> "学分缺失或为零"
         parseNumber(grade.creditGradePoint) == null -> "缺教务学分绩点"
         else -> null
     }
 
+    /**
+     * 汇总成绩。[simulated] 为模拟试算的假设课程（默认为空，行为与只有真实成绩时完全一致）。
+     *
+     * 加权平均分只由真实课程贡献：模拟课程只给出学分/绩点，没有百分制成绩，混算会改变口径。
+     */
     fun summarize(
         grades: List<GradeEntity>,
         simulated: List<SimulatedCourse> = emptyList()
@@ -216,7 +221,7 @@ object GradeStats {
             if (isPassed(grade) && credit > 0) {
                 passedCreditSum += credit
             }
-            if (grade.score.isNotBlank() || grade.percentageScore.isNotBlank()) {
+            if (hasScore(grade)) {
                 courseCount++
             }
             if (isFailed(grade)) failedCount++

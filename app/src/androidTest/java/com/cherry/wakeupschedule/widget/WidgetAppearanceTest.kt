@@ -67,7 +67,7 @@ class WidgetAppearanceTest {
             scenario.onActivity { activity ->
                 val context = activity.applicationContext
                 val host = FrameLayout(context)
-                for (layout in listOf(R.layout.widget_minimal, R.layout.widget_today_schedule,
+                for (layout in listOf(R.layout.widget_exam, R.layout.widget_minimal, R.layout.widget_today_schedule,
                     R.layout.widget_today_schedule_wide, R.layout.widget_next_course,
                     R.layout.widget_next_course_compact, R.layout.widget_week_view, R.layout.widget_upcoming_days)) {
                     val small = RemoteViews(context.packageName, layout)
@@ -86,5 +86,19 @@ class WidgetAppearanceTest {
                 }
             }
         }
+    }
+
+    @Test fun examStatesAndAccountSwitch() {
+        val c = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val exam = com.cherry.wakeupschedule.model.ExamScheduleEntity(semesterId = 1, courseName = "示例", examTime = "2036-01-08(08:00-10:00)")
+        fun label(items: List<com.cherry.wakeupschedule.model.ExamScheduleEntity>, time: Long = 1, bound: Boolean = true): String {
+            val root = ExamWidgetProvider.render(c, items, time, bound).apply(c, FrameLayout(c))
+            return root.findViewById<android.widget.TextView>(R.id.exam_widget_label).text.toString()
+        }
+        assertEquals("距开考", label(listOf(exam)))
+        assertEquals("时间待定", label(listOf(exam.copy(examTime = "2036-01-08"))))
+        assertEquals("暂无考试安排", label(emptyList()))
+        assertEquals("考试已全部结束", label(listOf(exam), Long.MAX_VALUE))
+        assertEquals("请先绑定教务账号", label(listOf(exam), bound = false))
     }
 }

@@ -384,7 +384,7 @@ class ClassroomQueryActivity : BaseActivity() {
                 }.getOrNull()
                 Triple(weekInfo, options, dates)
             }
-            if (isFinishing || isDestroyed) return@launch
+            if (isFinishing || isDestroyed || semester.id != this@ClassroomQueryActivity.semester?.id) return@launch
             result.onSuccess { (weekInfo, options, dates) ->
                 weeks = weekInfo?.weeks.orEmpty()
                 if (!options?.buildings.isNullOrEmpty()) {
@@ -393,7 +393,13 @@ class ClassroomQueryActivity : BaseActivity() {
                         .putLong("building_time", System.currentTimeMillis()).apply()
                 }
                 semesterDates = dates.orEmpty()
+                val savedRange = if (queryMode == ClassroomQueryMode.BY_TIME) startMinutes to endMinutes else null
                 applyPeriodOptions(options?.periods.orEmpty())
+                savedRange?.let {
+                    startMinutes = it.first
+                    endMinutes = it.second
+                    updateTimeLabels()
+                }
                 requestedOnce = true
                 showQueryGuidance()
             }.onFailure { error ->
@@ -844,7 +850,9 @@ class ClassroomQueryActivity : BaseActivity() {
         )
         remember(request)
         val account = JwxtAuthManager.getBoundUsername()
-        val cacheKey = listOf(account, CAMPUS_ID, semester.id, yearTerm, request).joinToString("|")
+        val signature = listOf(account, CAMPUS_ID, semester.id, yearTerm, request.mode, request.date,
+            request.week, request.weekday, request.slotLabel, request.buildingCode, request.keyword)
+        val cacheKey = java.util.UUID.nameUUIDFromBytes(signature.joinToString("\u0000").toByteArray()).toString()
         val stamp = preferences.getLong("stamp", 0L)
         val matching = preferences.getString("key", "") == cacheKey
         val cached = if (matching) runCatching {

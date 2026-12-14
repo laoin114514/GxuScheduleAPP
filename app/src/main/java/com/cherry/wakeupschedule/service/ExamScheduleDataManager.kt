@@ -44,6 +44,7 @@ class ExamScheduleDataManager private constructor(context: Context) {
                 previous
             }
             if (account == JwxtAuthManager.getBoundUsername()) ExamAlarms.reconcile(app, old, exams)
+            com.cherry.wakeupschedule.widget.ExamWidgetProvider.update(app)
         }
     }
 
@@ -55,6 +56,7 @@ class ExamScheduleDataManager private constructor(context: Context) {
 
     suspend fun clearAll() {
         withContext(Dispatchers.IO) { dao.deleteAllExams(); ExamAlarms.clear(app) }
+        com.cherry.wakeupschedule.widget.ExamWidgetProvider.update(app)
     }
 
     companion object {

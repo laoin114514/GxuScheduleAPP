@@ -1,6 +1,7 @@
 package com.cherry.wakeupschedule
 
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.screen.grade.GradeExport
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -164,6 +165,10 @@ class GradeQueryActivity : BaseActivity() {
         }
 
         lifecycleScope.launch {
+            val courses = com.cherry.wakeupschedule.model.AppDatabase.getInstance(this@GradeQueryActivity)
+                .courseDao().getAllCourses()
+            adapter.courseColors = courses.groupBy { it.semesterId to it.name }
+                .mapValues { (_, entries) -> entries.map { it.color }.distinct().singleOrNull() ?: 0 }
             val counts = gradeDataManager.getSemesterGradeCounts()
             // 初始选中：上次选的 → 全局当前学期 → 首个已有成绩的学期 → 第一个
             val selected = gradeDataManager.selectedSemesterId
@@ -315,6 +320,7 @@ class GradeQueryActivity : BaseActivity() {
         val generation = ++listRevealGeneration
         // 先停掉可能还在跑的筛选淡出，避免它的 alpha 动画覆盖下面设置的目标透明度
         recycler.animate().cancel()
+        visibleGrades = visible
         adapter.submit(visible)
         if (!animateIn || visible.isEmpty() || !Motion.enabled()) {
             recycler.alpha = 1f
@@ -464,7 +470,45 @@ class GradeQueryActivity : BaseActivity() {
 
     // ── 成绩详情 ──────────────────────────────────────────
 
+    private var exportRows: List<List<String>>? = null
+    private var visibleGrades = emptyList<GradeEntity>()
+    private val csvFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { save(it, false) }
+    private val pdfFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")) { save(it, true) }
+
+    private fun save(uri: android.net.Uri?, pdf: Boolean) {
+        val data = exportRows
+        exportRows = null
+        if (uri == null) return
+        if (data == null || hidden) {
+            toast("列表已变化，请重新导出")
+            return
+        }
+        lifecycleScope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use {
+                        if (pdf) GradeExport.pdf(data, it) else it.write(GradeExport.csv(data).toByteArray())
+                    }
+                }.isSuccess
+            }
+            toast(if (ok) "成绩已导出" else "保存失败，请重试")
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add("导出当前成绩列表").setOnMenuItemClickListener {
+            when {
+                hidden -> toast("请先显示成绩")
+                visibleGrades.isEmpty() || querying -> toast("暂无可导出成绩")
+                else -> StyledDialog.Builder(this).title("导出 ${visibleGrades.size} 条成绩")
+                    .message("包含总评和绩点，不含姓名、学号及教学班编号。")
+                    .items(listOf("表格 CSV", "文档 PDF")) {
+                        exportRows = GradeExport.rows(visibleGrades, adapter.labels)
+                        if (it == 0) csvFile.launch("成绩.csv") else pdfFile.launch("成绩.pdf")
+                    }.show()
+            }
+            true
+        }
         menu.add(if (hidden) "显示成绩" else "隐藏成绩").apply {
             setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM)
             setOnMenuItemClickListener {
@@ -588,7 +632,7 @@ class GradeQueryActivity : BaseActivity() {
                     fun stamp(time: Long) = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", time).toString()
                     if (detail != null && record.sameAccount()) {
                         dialog.bind(detail)
-                        lastSync = "已缓存 · " + stamp(cached.fetchedAt)
+                        lastSync = (if (detail.hasBreakdown() || detail.rows.isNotEmpty()) "已缓存 · " else "暂无分项 · ") + stamp(cached.fetchedAt)
                         if (!force && GradeDetails.fresh(cached, detail, historical, now)) {
                             dialog.status(lastSync) { load(true) }
                             return@launch
@@ -599,14 +643,21 @@ class GradeQueryActivity : BaseActivity() {
                     val result = record.refresh()
                     if (!dialog.isShowing || !record.sameAccount()) return@launch
                     dialog.previous("", null)
-                    dialog.bind(GradeDetails.decode(result.payload))
-                    lastSync = "已同步 · " + stamp(result.fetchedAt)
+                    val latest = GradeDetails.decode(result.payload)
+                    dialog.bind(latest)
+                    lastSync = (if (latest.hasBreakdown() || latest.rows.isNotEmpty()) "已同步 · " else "暂无分项 · ") + stamp(result.fetchedAt)
                     dialog.status(lastSync) { load(true) }
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     throw cancel
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    val reason = when {
+                        error is com.gxu.jwxt.exceptions.LoginException -> "登录已失效，请重新登录教务"
+                        generateSequence<Throwable>(error) { it.cause }.take(8).any { it is java.io.IOException } -> "网络不可用，请联网后重试"
+                        error is IllegalStateException -> "未能确认有效分项，请刷新后重试"
+                        else -> "分项获取失败，请稍后重试"
+                    }
                     if (!record.sameAccount()) dialog.dismiss()
-                    else dialog.status(listOf("分项获取失败，请稍后重试", lastSync)
+                    else dialog.status(listOf(reason, lastSync)
                         .filter { it.isNotBlank() }.joinToString("\n")) { load(true) }
                 }
             }

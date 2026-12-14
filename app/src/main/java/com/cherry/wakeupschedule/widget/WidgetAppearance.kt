@@ -78,6 +78,7 @@ internal fun RemoteViews.applyAppearance(
     val minDoubleHeight = (138 * context.resources.configuration.fontScale.coerceAtLeast(1f)).roundToInt()
     if (height in 1 until minDoubleHeight) {
         when (layoutId) {
+            R.layout.widget_exam -> setViewVisibility(R.id.exam_widget_next, View.GONE)
             R.layout.widget_next_course -> setViewVisibility(R.id.row_next, View.GONE)
             R.layout.widget_next_course_compact -> setViewVisibility(R.id.row_secondary, View.GONE)
         }
