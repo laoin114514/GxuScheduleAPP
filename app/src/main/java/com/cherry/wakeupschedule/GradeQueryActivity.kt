@@ -536,6 +536,11 @@ class GradeQueryActivity : BaseActivity() {
         }
         val dialog = GradeDetailDialog.show(this, grade)
         dialog.bind()
+        dialog.findViewById<View>(R.id.btn_grade_share).setOnClickListener {
+            shareCard(listOf(grade.courseName, grade.score.ifBlank { grade.percentageScore },
+                listOf(adapter.labels[grade.semesterId].orEmpty(), grade.examNature,
+                    if (GradeStats.isVoided(grade)) "作废" else "").filter(String::isNotBlank).joinToString(" · ")))
+        }
         dialog.findViewById<View>(R.id.btn_grade_course).setOnClickListener {
             courseTimes(grade.semesterId, grade.courseName)
         }

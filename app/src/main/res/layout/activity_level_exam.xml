@@ -90,8 +90,9 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:id="@+id/level_status"
                 android:text="等级考试成绩"
-                android:textSize="@dimen/text_title"
+                android:textSize="@dimen/text_body"
                 android:textStyle="bold"
                 android:textColor="?attr/colorOnSurface"
                 android:paddingStart="4dp"

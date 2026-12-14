@@ -2,6 +2,8 @@ package com.cherry.wakeupschedule
 
 import android.content.Intent
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.screen.levelexam.LevelHistory
+import com.cherry.wakeupschedule.ui.component.StyledDialog
 import android.view.View
 import androidx.core.view.WindowCompat
 import androidx.core.view.doOnNextLayout
@@ -24,8 +26,8 @@ import kotlinx.coroutines.launch
 /**
  * 等级考试页（只读查询）。
  *
- * - 无学期选择：打开页面即自动查询一次，顶部提供「重新查询」
- * - 查询：`client.profile().exams(PageQuery(1, 200))`，一次拉取全部等级考试成绩（CET-4/6 等），不落库
+ * - 无学期选择：优先读取本地历史，顶部提供「重新查询」
+ * - 查询：`client.profile().exams(PageQuery(1, 200))`，一次拉取全部等级考试成绩（CET-4/6 等），保存最近完整响应
  * - 列表：考试名称 / 类别 / 成绩 / 通过徽标 / 学年学期 / 准考证号 / 证书编号，
  *   空字段对应的行隐藏
  * - 状态：加载中 / 空态 / 失败重试 / 内容四态 + 未绑定引导，与考试安排页一致
@@ -79,20 +81,25 @@ class LevelExamActivity : BaseActivity() {
             loadingDimView = btnQuery
         )
 
-        adapter = LevelExamAdapter()
+        adapter = LevelExamAdapter(::actions)
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.adapter = adapter
 
         btnQuery.setOnClickListener { queryExams() }
 
-        // 无学期选择：打开即自动查询
-        queryExams()
+        if (!restore()) queryExams()
     }
 
     override fun onResume() {
         super.onResume()
         // 停在「未绑定」引导态时从绑定页返回：绑定成功后自动补查询
-        if (showingUnbound && JwxtAuthManager.isBound()) queryExams()
+        if (displayedAccount.isNotBlank() && displayedAccount != JwxtAuthManager.getBoundUsername()) {
+            displayedAccount = ""
+            currentItems = emptyList()
+            adapter.submit(emptyList())
+            findViewById<android.widget.TextView>(R.id.level_status).text = "等级考试成绩"
+            if (!restore()) queryExams()
+        } else if (showingUnbound && JwxtAuthManager.isBound()) queryExams()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -101,6 +108,56 @@ class LevelExamActivity : BaseActivity() {
     }
 
     // ── 查询 ──────────────────────────────────────────────
+
+    private val cache by lazy { getSharedPreferences("level_history", MODE_PRIVATE) }
+    private val gson = com.google.gson.Gson()
+    private var displayedAccount = ""
+
+    private fun cacheKey(account: String) = java.util.UUID.nameUUIDFromBytes(account.toByteArray()).toString()
+
+    private fun historyLabel(cached: Boolean) {
+        val time = cache.getLong("time", 0)
+        val label = if (cached) "本地记录" else "已同步"
+        findViewById<android.widget.TextView>(R.id.level_status).text =
+            "$label · ${android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", time)}\n点按记录可查看编号或分享脱敏成绩"
+    }
+
+    private fun restore(): Boolean {
+        if (!JwxtAuthManager.isBound()) return false
+        val user = JwxtAuthManager.getBoundUsername()
+        if (user.isBlank()) return false
+        val entries = runCatching {
+            gson.fromJson(cache.getString(cacheKey(user), null), Array<ExamEntry>::class.java)?.toList()
+        }.getOrNull().orEmpty()
+        if (entries.isEmpty()) return false
+        displayedAccount = user
+        currentItems = LevelHistory.sorted(entries)
+        submitItems(currentItems, animateIn = true, startDelay = 0)
+        historyLabel(true)
+        hideStatus()
+        return true
+    }
+
+    private fun actions(entry: ExamEntry) {
+        val fields = listOf("准考证号" to entry.ticketNumber, "证书编号" to entry.certNumber).filterNot { it.second.isNullOrBlank() }
+        StyledDialog.Builder(this).title(entry.examName ?: "等级考试")
+            .items(listOf("分享成绩图 · 不含姓名与编号") + fields.map { "查看${it.first}" }) { index ->
+                if (index == 0) shareCard(LevelHistory.shareLines(entry))
+                else {
+                    val (label, number) = fields[index - 1]
+                    StyledDialog.Builder(this).title(label).message(number).negativeButton("关闭")
+                        .positiveButton("复制编号") {
+                            val clip = android.content.ClipData.newPlainText(label, number)
+                            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                clip.description.extras = android.os.PersistableBundle().apply {
+                                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                }
+                            }
+                            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+                        }.show()
+                }
+            }.show()
+    }
 
     private fun queryExams() {
         if (!JwxtAuthManager.isBound()) {
@@ -117,19 +174,27 @@ class LevelExamActivity : BaseActivity() {
         }
 
         showingUnbound = false
+        val account = JwxtAuthManager.getBoundUsername()
         val generation = ++queryGeneration
         showStatus("正在从教务获取等级考试成绩…", loading = true)
 
         lifecycleScope.launch {
             // ProfileModule.exams() 内部会自动补学号；显式取 200 条，避免默认单页 100 条截断历史等级考试记录
             val result = JwxtAuthManager.doWithAuth { client ->
-                client.profile().exams(PageQuery(1, LEVEL_EXAM_PAGE_SIZE)).items
+                val data = client.profile().exams(PageQuery(1, LEVEL_EXAM_PAGE_SIZE))
+                check(data.totalPage <= 1 && (data.totalResult == 0 || data.items.size == data.totalResult)) { "返回数据不完整" }
+                check(data.items.isNotEmpty() || currentItems.isEmpty()) { "返回为空，已保留历史记录" }
+                LevelHistory.sorted(data.items)
             }
             if (isFinishing || isDestroyed) return@launch
             // 查询期间用户又点了重新查询：本次结果作废，等新的查询落位
-            if (generation != queryGeneration) return@launch
+            if (generation != queryGeneration || account.isBlank() || account != JwxtAuthManager.getBoundUsername()) return@launch
 
             result.onSuccess { items ->
+                displayedAccount = account
+                cache.edit().clear().putString(cacheKey(account), gson.toJson(items.toTypedArray()))
+                    .putLong("time", System.currentTimeMillis()).apply()
+                historyLabel(false)
                 currentItems = items
                 // 状态层（loading）正显示时：结果落位后等它淡出再播列表入场
                 val statusWasShowing = status.isShowing
@@ -161,7 +226,7 @@ class LevelExamActivity : BaseActivity() {
                         action = { queryExams() }
                     )
                 } else {
-                    // 已有数据：保留列表，只收起 loading 遮罩
+                    historyLabel(true)
                     hideStatus()
                 }
             }

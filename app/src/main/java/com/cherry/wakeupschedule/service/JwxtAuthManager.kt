@@ -464,6 +464,7 @@ object JwxtAuthManager {
     fun unbind() {
         App.instance.getSharedPreferences("room_preferences", 0).edit().clear().apply()
         App.instance.getSharedPreferences("exam_notes", 0).edit().clear().apply()
+        App.instance.getSharedPreferences("level_history", 0).edit().clear().apply()
         ExamAlarms.clear(App.instance)
         GradeDetails.clear()
         JwxtAccountManager.clear()
