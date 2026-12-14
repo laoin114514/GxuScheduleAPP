@@ -462,6 +462,7 @@ object JwxtAuthManager {
     fun getBoundUsername(): String = JwxtAccountManager.getUsername()
 
     fun unbind() {
+        App.instance.getSharedPreferences("room_preferences", 0).edit().clear().apply()
         App.instance.getSharedPreferences("exam_notes", 0).edit().clear().apply()
         GradeDetails.clear()
         JwxtAccountManager.clear()

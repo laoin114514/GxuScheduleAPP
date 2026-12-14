@@ -250,7 +250,7 @@ fun resultHeaderText(
 fun classroomEmptyMessage(keyword: String, slotLabel: String, matchedRooms: Int): String {
     val kw = keyword.trim()
     return if (matchedRooms > 0) {
-        "「$kw」匹配的 $matchedRooms 间教室在 $slotLabel 都被占用\n可以换个节次/时间段，或点教学楼列表确认完整教室名"
+        "「$kw」匹配的 $matchedRooms 间教室在 $slotLabel 均未查到空闲安排\n可以换个节次/时间段，或点教学楼列表确认完整教室名"
     } else {
         "未找到名称包含「$kw」的教室\n请检查教室名（可以先选教学楼，从结果列表里确认完整名称）"
     }
@@ -259,3 +259,18 @@ fun classroomEmptyMessage(keyword: String, slotLabel: String, matchedRooms: Int)
 /** 普通空闲查询空结果的提示。 */
 fun noFreeRoomMessage(slotLabel: String): String =
     "$slotLabel 没有空闲教室\n换个节次/时间段或教学楼试试"
+
+/** 相对时间只保存类型，每次使用时根据当天重新定位。 */
+enum class RoomShortcut(val label: String) {
+    NOW("现在起 30 分钟"), TWO_HOURS("未来两小时"), EVENING("今晚自习"), MORNING("明天上午");
+
+    fun range(minute: Int): IntRange? {
+        val (start, end) = when (this) {
+            NOW -> minute to minute + 30
+            TWO_HOURS -> minute to minute + 120
+            EVENING -> maxOf(18 * 60, minute) to 22 * 60
+            MORNING -> 8 * 60 to 12 * 60
+        }
+        return if (start < end && end < 1440) start..end else null
+    }
+}

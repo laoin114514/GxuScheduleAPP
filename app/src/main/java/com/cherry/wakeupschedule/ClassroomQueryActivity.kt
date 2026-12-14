@@ -2,6 +2,8 @@ package com.cherry.wakeupschedule
 
 import android.content.Intent
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.component.StyledDialog
+import com.cherry.wakeupschedule.ui.screen.classroom.RoomShortcut
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.DateFormat
@@ -198,7 +200,7 @@ class ClassroomQueryActivity : BaseActivity() {
         selectedBuilding = buildings.firstOrNull { it.code == code }
         tvBuildingValue.text = selectedBuilding?.name?.trim().takeUnless { it.isNullOrEmpty() }
             ?: "全部教学楼"
-        markConditionsChanged()
+        markConditionsChanged(false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,7 +233,7 @@ class ClassroomQueryActivity : BaseActivity() {
         llTimePresets = findViewById(R.id.ll_time_presets)
         recycler = findViewById(R.id.rv_classrooms)
 
-        adapter = ClassroomAdapter()
+        adapter = ClassroomAdapter(::roomDetail)
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.adapter = adapter
         recycler.itemAnimator = null
@@ -263,7 +265,7 @@ class ClassroomQueryActivity : BaseActivity() {
         etClassroomKeyword.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = markConditionsChanged()
+            override fun afterTextChanged(s: Editable?) = markConditionsChanged(false)
         })
         findViewById<View>(R.id.ll_start_time_field).setOnClickListener { showTimePicker(isStart = true) }
         findViewById<View>(R.id.ll_end_time_field).setOnClickListener { showTimePicker(isStart = false) }
@@ -277,6 +279,7 @@ class ClassroomQueryActivity : BaseActivity() {
             }
         }
 
+        shortcuts()
         initSemesterAndDefaults()
         if (JwxtAuthManager.isBound()) {
             loadOptions()
@@ -362,6 +365,11 @@ class ClassroomQueryActivity : BaseActivity() {
             return
         }
         val (year, term) = semester.toJwxtYearTerm()
+        val buildingTime = preferences.getLong("building_time", 0L)
+        if (System.currentTimeMillis() - buildingTime in 0L..604800000L) {
+            buildings = runCatching { gson.fromJson(preferences.getString("buildings_cache", null),
+                Array<CampusBuilding>::class.java)?.toList() }.getOrNull().orEmpty()
+        }
         showStatus("正在准备查询条件…", loading = true)
         lifecycleScope.launch {
             val result = JwxtAuthManager.doWithAuth { client ->
@@ -379,7 +387,11 @@ class ClassroomQueryActivity : BaseActivity() {
             if (isFinishing || isDestroyed) return@launch
             result.onSuccess { (weekInfo, options, dates) ->
                 weeks = weekInfo?.weeks.orEmpty()
-                buildings = options?.buildings.orEmpty().sortedBy { it.name?.trim().orEmpty() }
+                if (!options?.buildings.isNullOrEmpty()) {
+                    buildings = options?.buildings.orEmpty().sortedBy { it.name?.trim().orEmpty() }
+                    preferences.edit().putString("buildings_cache", gson.toJson(buildings.toTypedArray()))
+                        .putLong("building_time", System.currentTimeMillis()).apply()
+                }
                 semesterDates = dates.orEmpty()
                 applyPeriodOptions(options?.periods.orEmpty())
                 requestedOnce = true
@@ -643,6 +655,155 @@ class ClassroomQueryActivity : BaseActivity() {
 
     // ── 查询 ─────────────────────────────────────────────────
 
+    private val preferences by lazy { getSharedPreferences("room_preferences", MODE_PRIVATE) }
+    private val gson = com.google.gson.Gson()
+    private var minimumSeats = 0
+    private var roomType = ""
+    private var resultStamp = ""
+    private var shortcut: RoomShortcut? = null
+
+    private fun shortcuts() {
+        val row = findViewById<LinearLayout>(R.id.room_shortcuts)
+        row.removeAllViews()
+        RoomShortcut.values().forEach { option ->
+            row.addView(createAppChip(option.label, false) { applyShortcut(option) })
+        }
+        row.addView(createAppChip("常用教学楼", false) { favorites(true) })
+        row.addView(createAppChip("收藏教室", false) { favorites(false) })
+        row.addView(createAppChip("上次条件", false) { restoreRequest() })
+    }
+
+    private fun applyShortcut(option: RoomShortcut) {
+        val today = java.time.LocalDate.now()
+        val date = if (option == RoomShortcut.MORNING) today.plusDays(1) else today
+        val range = option.range(nowMinutes())
+        if (range == null) {
+            AppToast.warn(this, "该时段已结束或跨过午夜，请选择明天或手动分段")
+            return
+        }
+        val day = date.dayOfWeek.value
+        val week = (1..(semester?.totalWeeks ?: 0)).firstOrNull {
+            (dateForWeekDay(it, day, semesterDates) ?: dateForWeekLocal(it, day, semester?.startDate ?: 0L)) == date.toString()
+        }
+        if (week == null) {
+            AppToast.warn(this, "校历缺失或 $date 不在当前学期，请检查课表日期")
+            return
+        }
+        switchQueryMode(ClassroomQueryMode.BY_TIME)
+        selectedWeek = week
+        selectedWeekday = day
+        startMinutes = range.first
+        endMinutes = range.last
+        updateFields()
+        shortcut = option
+    }
+
+    private fun updateFields() {
+        tvWeekValue.text = "第${selectedWeek}周"
+        tvBuildingValue.text = selectedBuilding?.name ?: "全部教学楼"
+        renderWeekdayChips()
+        renderPeriodChips()
+        updateTimeLabels()
+        updateQueryDateLabel()
+        markConditionsChanged()
+    }
+
+    private fun restoreRequest() {
+        val saved = preferences.getString("last_${semester?.id}", null)
+        if (saved == null) {
+            AppToast.warn(this, "本学期还没有查询记录")
+            return
+        }
+        val data = org.json.JSONObject(saved)
+        val code = data.getString("building")
+        selectedBuilding = buildings.find { it.code == code }
+        etClassroomKeyword.setText(data.getString("keyword"))
+        val relative = RoomShortcut.values().find { it.name == data.optString("relative") }
+        if (relative != null) {
+            updateFields()
+            applyShortcut(relative)
+        } else {
+            switchQueryMode(ClassroomQueryMode.valueOf(data.getString("mode")))
+            selectedWeek = data.getInt("week").coerceIn(1, maxOf(1, semester?.totalWeeks ?: 1))
+            selectedWeekday = data.getInt("day")
+            selectedBlockIndex = data.getInt("block").coerceIn(periodBlocks.indices)
+            startMinutes = data.getInt("start")
+            endMinutes = data.getInt("end")
+            updateFields()
+        }
+    }
+
+    private fun remember(request: QueryRequest) {
+        preferences.edit().putString("last_${semester?.id}", org.json.JSONObject().apply {
+            put("relative", shortcut?.name)
+            put("mode", request.mode.name)
+            put("week", request.week)
+            put("day", request.weekday)
+            put("block", selectedBlockIndex)
+            put("start", request.startMinutes)
+            put("end", request.endMinutes)
+            put("building", request.buildingCode)
+            put("keyword", request.keyword)
+        }.toString()).apply()
+    }
+
+    private fun favorites(building: Boolean) {
+        val key = if (building) "buildings" else "rooms"
+        val saved = preferences.getStringSet(key, emptySet()).orEmpty().sorted()
+        val selected = selectedBuilding?.name
+        val actions = saved.toMutableList()
+        if (building && !selected.isNullOrBlank()) actions.add(if (selected in saved) "移除 $selected" else "收藏 $selected")
+        if (actions.isEmpty()) {
+            AppToast.warn(this, if (building) "请先选择教学楼再添加常用" else "点击查询结果中的教室即可收藏")
+            return
+        }
+        StyledDialog.Builder(this).title(if (building) "常用教学楼" else "收藏教室").items(actions) { i ->
+            if (i >= saved.size && selected != null) toggle(key, selected)
+            else {
+                val value = saved[i]
+                selectedBuilding = if (building) buildings.firstOrNull { it.name == value } else null
+                if (building && selectedBuilding == null) AppToast.warn(this, "教学楼目录暂无此项")
+                etClassroomKeyword.setText(if (building) "" else value)
+                updateFields()
+            }
+        }.show()
+    }
+
+    private fun toggle(key: String, value: String) {
+        val saved = preferences.getStringSet(key, emptySet()).orEmpty().toMutableSet()
+        if (!saved.add(value)) saved.remove(value)
+        preferences.edit().putStringSet(key, saved).apply()
+    }
+
+    private fun roomDetail(room: Classroom) {
+        val name = room.name?.takeIf { it.isNotBlank() } ?: room.code ?: return
+        val saved = name in preferences.getStringSet("rooms", emptySet()).orEmpty()
+        val key = "note_${room.id ?: name}"
+        val note = EditText(this).apply {
+            hint = "个人备注，如插座位置"
+            setText(preferences.getString(key, ""))
+        }
+        StyledDialog.Builder(this).title(name).message(listOf(room.buildingName, room.typeName,
+            room.seats?.let { "$it 座" }, room.remark, lastRequest?.fullSlotLabel, resultStamp)
+            .filterNot { it.isNullOrBlank() }.joinToString(" · ")).view(note)
+            .negativeButton(if (saved) "取消收藏" else "收藏教室") { toggle("rooms", name) }
+            .positiveButton("保存备注") { preferences.edit().putString(key, note.text.toString()).apply() }.show()
+    }
+
+    private fun filters() {
+        val types = rooms.mapNotNull { it.typeName?.trim()?.takeIf(String::isNotBlank) }.distinct()
+        val sizes = listOf(0, 30, 50, 80, 100, 150)
+        StyledDialog.Builder(this).title("至少多少座位 · 仅已加载结果")
+            .items(sizes.map { if (it == 0) "不限容量" else "$it 座" }) { size ->
+                StyledDialog.Builder(this).title("教室类型").items(listOf("不限类型") + types) { type ->
+                    minimumSeats = sizes[size]
+                    roomType = types.getOrNull(type - 1).orEmpty()
+                    renderResults(false)
+                }.show()
+            }.show()
+    }
+
+
     private fun query() {
         if (querying || loadingMore) return
         val semester = semester
@@ -654,7 +815,7 @@ class ClassroomQueryActivity : BaseActivity() {
         val keyword = etClassroomKeyword.text?.toString()?.trim().orEmpty()
         val buildingLabel = selectedBuilding?.name?.trim().takeUnless { it.isNullOrEmpty() } ?: "全部教学楼"
 
-        var date = ""
+        var date = resolveQueryDate().orEmpty()
         if (queryMode == ClassroomQueryMode.BY_TIME) {
             if (!isValidTimeRange(startMinutes, endMinutes)) {
                 AppToast.warn(this, "结束时间需要晚于开始时间")
@@ -681,9 +842,33 @@ class ClassroomQueryActivity : BaseActivity() {
             buildingLabel = buildingLabel,
             keyword = keyword
         )
+        remember(request)
+        val account = JwxtAuthManager.getBoundUsername()
+        val cacheKey = listOf(account, CAMPUS_ID, semester.id, yearTerm, request).joinToString("|")
+        val stamp = preferences.getLong("stamp", 0L)
+        val matching = preferences.getString("key", "") == cacheKey
+        val cached = if (matching) runCatching {
+            gson.fromJson(preferences.getString("cache", null), Array<Classroom>::class.java)?.toList()
+        }.getOrNull() else null
+        fun timestamp(ms: Long) = android.text.format.DateFormat.format("MM-dd HH:mm", ms)
+        fun useCache(reason: String) {
+            rooms.clear()
+            rooms.addAll(cached.orEmpty())
+            lastRequest = request
+            currentPage = 1
+            totalCount = preferences.getInt("total", rooms.size)
+            totalPage = preferences.getInt("pages", 1)
+            resultStamp = "$reason · ${timestamp(stamp)}"
+            renderResults(false)
+        }
+        val previous = lastRequest
         lastRequest = request
         updateStaleHint(show = false)
         val generation = ++queryGeneration
+        if (!cached.isNullOrEmpty() && System.currentTimeMillis() - stamp in 0L..180000L && previous != request) {
+            useCache("缓存")
+            return
+        }
         querying = true
         hideKeyboard()
         val loadingText = when (request.mode) {
@@ -698,7 +883,13 @@ class ClassroomQueryActivity : BaseActivity() {
             val result = JwxtAuthManager.doWithAuth { client -> fetch(client, request, page = 1) }
             if (isFinishing || isDestroyed || generation != queryGeneration) return@launch
             querying = false
+            if (account != JwxtAuthManager.getBoundUsername()) return@launch
             result.onSuccess { outcome ->
+                val time = System.currentTimeMillis()
+                resultStamp = "查询于 ${timestamp(time)}"
+                preferences.edit().putLong("stamp", time).putString("key", cacheKey)
+                    .putString("cache", gson.toJson(outcome.free.items.toTypedArray()))
+                    .putInt("total", outcome.free.totalResult).putInt("pages", outcome.free.totalPage).apply()
                 rooms.clear()
                 rooms.addAll(outcome.free.items)
                 applyPaged(outcome.free)
@@ -709,6 +900,18 @@ class ClassroomQueryActivity : BaseActivity() {
                 }
             }.onFailure { error ->
                 AppToast.error(this@ClassroomQueryActivity, error.message ?: "查询失败")
+                if (!cached.isNullOrEmpty()) {
+                    useCache("更新失败，仅供参考 · 历史结果")
+                    btnLoadMore.isVisible = false
+                    return@onFailure
+                }
+                lastRequest = previous
+                if (rooms.isNotEmpty() && previous != null) {
+                    renderResults(false)
+                    tvResultHint.text = "更新失败 · 仍显示上次查询\n${tvResultHint.text}"
+                    updateStaleHint(true)
+                    return@onFailure
+                }
                 showStatus(
                     text = "查询失败：${error.message ?: "网络异常"}",
                     loading = false,
@@ -745,7 +948,7 @@ class ClassroomQueryActivity : BaseActivity() {
                     year, term, CAMPUS_ID,
                     request.keyword, request.buildingCode, PageQuery(1, 20)
                 )
-            }.getOrNull()?.totalResult
+            }.getOrNull()?.let { maxOf(it.items.size, it.totalResult) }
         } else {
             null
         }
@@ -753,7 +956,7 @@ class ClassroomQueryActivity : BaseActivity() {
     }
 
     private fun loadMore() {
-        if (loadingMore || querying) return
+        if (loadingMore || querying || tvStaleHint.isVisible) return
         if (rooms.isEmpty() || currentPage >= totalPage || rooms.size >= MAX_LOADED_ROOMS) return
         val request = lastRequest ?: return
         val generation = queryGeneration
@@ -769,13 +972,7 @@ class ClassroomQueryActivity : BaseActivity() {
             result.onSuccess { outcome ->
                 rooms.addAll(outcome.free.items)
                 applyPaged(outcome.free)
-                adapter.submit(rooms)
-                renderFooter()
-                tvResultHeader.text = resultHeaderText(
-                    request.week, request.weekday, request.slotLabel,
-                    request.buildingLabel, totalCount,
-                    request.keyword.takeIf { it.isNotEmpty() }
-                )
+                renderResults(false)
             }.onFailure { error ->
                 AppToast.error(this@ClassroomQueryActivity, error.message ?: "加载更多失败")
                 renderFooter()
@@ -792,21 +989,24 @@ class ClassroomQueryActivity : BaseActivity() {
     private fun renderResults(animate: Boolean) {
         val request = lastRequest ?: return
         hideStatus()
-        adapter.submit(rooms)
+        val filtered = rooms.filter {
+            (minimumSeats == 0 || (it.seats.toIntOrNull() ?: 0) >= minimumSeats) &&
+                (roomType.isEmpty() || it.typeName?.trim() == roomType)
+        }
+        adapter.submit(filtered)
         tvResultHeader.isVisible = true
         tvResultHeader.text = resultHeaderText(
             request.week, request.weekday, request.slotLabel,
             request.buildingLabel, totalCount,
             request.keyword.takeIf { it.isNotEmpty() }
         )
-        tvResultHint.text = when {
-            request.keyword.isNotEmpty() ->
-                "只列出与教室名匹配、且在该时段空闲的教室；结果来自教务空闲场地查询"
-            request.mode == ClassroomQueryMode.BY_TIME ->
-                "结果为所选周次 / 星期 / 时间段下真正空闲的教室，来自教务空闲场地查询"
-            else ->
-                "结果为所选周次 / 星期 / 节次下真正空闲的教室，来自教务空闲场地查询"
+        tvResultHint.text = buildString {
+            append("${request.date} · $resultStamp\n")
+            append("教务共 $totalCount 间 · 已加载 ${rooms.size} · 匹配 ${filtered.size}\n")
+            append("筛选已加载结果 › ${if (minimumSeats == 0) "不限容量" else "$minimumSeats 座起"} · ${roomType.ifEmpty { "不限类型" }}\n")
+            append("仅代表教务未排课，现场可能临时占用")
         }
+        tvResultHint.setOnClickListener { filters() }
         tvResultHint.isVisible = true
         renderFooter()
         if (animate && Motion.enabled()) {
@@ -822,10 +1022,10 @@ class ClassroomQueryActivity : BaseActivity() {
         btnLoadMore.isVisible = false
         tvResultFooter.isVisible = false
         val text = if (request.keyword.isNotEmpty()) {
-            classroomEmptyMessage(
+            if (outcome.directoryMatches == null) "目录查询失败，无法确认该教室是否存在，请重试" else classroomEmptyMessage(
                 keyword = request.keyword,
                 slotLabel = request.fullSlotLabel,
-                matchedRooms = outcome.directoryMatches ?: 0
+                matchedRooms = outcome.directoryMatches
             )
         } else {
             noFreeRoomMessage(request.fullSlotLabel)
@@ -843,7 +1043,17 @@ class ClassroomQueryActivity : BaseActivity() {
      * 条件变更提示：已有结果、但当前筛选条件与上次查询不一致时，
      * 结果列表淡出并在上方提示「点查询刷新」，避免把旧结果误当新条件的结果。
      */
-    private fun markConditionsChanged() {
+    private fun markConditionsChanged(resetTime: Boolean = true) {
+        if (resetTime) shortcut = null
+        if (querying || loadingMore) {
+            queryGeneration++
+            querying = false
+            loadingMore = false
+            rooms.clear()
+            lastRequest = null
+            adapter.submit(emptyList())
+            showQueryGuidance()
+        }
         val request = lastRequest ?: return
         if (rooms.isEmpty()) {
             updateStaleHint(show = false)
