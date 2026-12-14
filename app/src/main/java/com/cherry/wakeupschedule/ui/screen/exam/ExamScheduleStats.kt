@@ -19,7 +19,8 @@ enum class ExamFilter(val label: String, val status: ExamStatus?) {
     ALL("全部", null),
     NOT_STARTED("未开始", ExamStatus.NOT_STARTED),
     ONGOING("进行中", ExamStatus.ONGOING),
-    FINISHED("已结束", ExamStatus.FINISHED)
+    FINISHED("已结束", ExamStatus.FINISHED),
+    UNKNOWN("时间待定", ExamStatus.UNKNOWN)
 }
 
 /**
@@ -27,9 +28,9 @@ enum class ExamFilter(val label: String, val status: ExamStatus?) {
  *
  * 口径说明：
  * - 考试时间 `kssj` 实测形如 `"2026-07-16(15:00-17:00)"`，解析前先做全角→半角归一
- * - 只有日期、没有时间段时，按当天 `00:00 ~ 23:59` 处理，不因为缺时间段丢掉整条记录
+ * - 只有日期、没有时间段时，只保留日期，不推断时间段
  * - 日期都解析不出来 → [ExamStatus.UNKNOWN]，由调用方决定是否展示「时间待定」
- * - 状态边界取闭区间：`now == start` 与 `now == end` 都算「进行中」
+ * - 开考时进入进行中，结束时立即转为已结束
  * - 排序：未开始 → 进行中 → 已结束 → 时间待定；桶内按「距 now 的时长」升序，
  *   因此未开始按开始时间由近到远、已结束按结束时间由近到远
  */
@@ -38,8 +39,33 @@ object ExamScheduleStats {
     private val DATE = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""")
     private val TIME_RANGE = Regex("""(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})""")
 
-    private const val END_OF_DAY_HOUR = 23
-    private const val END_OF_DAY_MINUTE = 59
+    fun dateOf(text: String): LocalDate? {
+        val (y, m, d) = DATE.find(normalize(text))?.destructured ?: return null
+        return runCatching { LocalDate.of(y.toInt(), m.toInt(), d.toInt()) }.getOrNull()
+    }
+
+    fun dayLabel(date: LocalDate): String =
+        "${date.monthValue}月${date.dayOfMonth}日 周${"一二三四五六日"[date.dayOfWeek.value - 1]}"
+
+    fun countdown(exam: ExamScheduleEntity, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val window = windowOf(exam.examTime, now, zone)
+        val start = window.start ?: return if (dateOf(exam.examTime) == null) "时间待定" else "具体时间待定"
+        val end = window.end ?: return "时间待定"
+        if (now >= end) return "已结束"
+        val ongoing = now >= start
+        val minutes = ((if (ongoing) end else start) - now + 59999) / 60000
+        return (if (ongoing) "进行中 · 距结束 " else "距开考 ") + when {
+            minutes >= 1440 -> "${minutes / 1440} 天 ${minutes % 1440 / 60} 小时"
+            minutes >= 60 -> "${minutes / 60} 小时 ${minutes % 60} 分钟"
+            else -> "$minutes 分钟"
+        }
+    }
+
+    fun focus(exams: List<ExamScheduleEntity>, now: Long): ExamScheduleEntity? {
+        val sorted = sort(exams, now)
+        return sorted.firstOrNull { status(it, now) == ExamStatus.ONGOING }
+            ?: sorted.firstOrNull { status(it, now) == ExamStatus.NOT_STARTED }
+    }
 
     // ── 展示 ──────────────────────────────────────────────
 
@@ -144,7 +170,7 @@ object ExamScheduleStats {
 
         val status = when {
             now < start -> ExamStatus.NOT_STARTED
-            now > end -> ExamStatus.FINISHED
+            now >= end -> ExamStatus.FINISHED
             else -> ExamStatus.ONGOING
         }
         return Window(start = start, end = end, status = status)
@@ -155,19 +181,15 @@ object ExamScheduleStats {
     private fun parse(examTime: String): ParsedTime? {
         val text = normalize(examTime)
         val dateMatch = DATE.find(text) ?: return null
-        val (year, month, day) = dateMatch.destructured
-        val date = runCatching {
-            LocalDate.of(year.toInt(), month.toInt(), day.toInt())
-        }.getOrNull() ?: return null
-
+        val date = dateOf(text) ?: return null
         // 时间段必须出现在日期之后，避免把日期前的无关数字当成时间
         val range = TIME_RANGE.find(text, dateMatch.range.last + 1)
-            ?: return ParsedTime(date, LocalTime.MIN, LocalTime.of(END_OF_DAY_HOUR, END_OF_DAY_MINUTE))
+            ?: return null
         val (startHour, startMinute, endHour, endMinute) = range.destructured
         val start = timeOrNull(startHour, startMinute)
         val end = timeOrNull(endHour, endMinute)
-        if (start == null || end == null) {
-            return ParsedTime(date, LocalTime.MIN, LocalTime.of(END_OF_DAY_HOUR, END_OF_DAY_MINUTE))
+        if (start == null || end == null || start == end) {
+            return null
         }
         return ParsedTime(date, start, end)
     }

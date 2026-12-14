@@ -536,6 +536,9 @@ class GradeQueryActivity : BaseActivity() {
         }
         val dialog = GradeDetailDialog.show(this, grade)
         dialog.bind()
+        dialog.findViewById<View>(R.id.btn_grade_course).setOnClickListener {
+            courseTimes(grade.semesterId, grade.courseName)
+        }
         val record = GradeDetails.Record(this, grade)
         var lastSync = ""
         fun load(force: Boolean) {

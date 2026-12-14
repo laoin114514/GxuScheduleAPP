@@ -42,6 +42,12 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/exam_day"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="@dimen/text_caption"
+                    android:textColor="?attr/colorPrimary" />
+                <TextView
                     android:id="@+id/tv_course_name"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -54,7 +60,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:maxLines="1"
+                    android:maxLines="3"
                     android:ellipsize="end"
                     android:textSize="@dimen/text_caption"
                     android:textColor="?attr/colorOnSurfaceVariant" />
@@ -79,7 +85,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
-                        android:maxLines="1"
+                        android:maxLines="3"
                         android:ellipsize="end"
                         android:textSize="@dimen/text_body_small"
                         android:textColor="?attr/colorOnSurfaceVariant" />
@@ -105,7 +111,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
-                        android:maxLines="1"
+                        android:maxLines="3"
                         android:ellipsize="end"
                         android:textSize="@dimen/text_body_small"
                         android:textColor="?attr/colorOnSurfaceVariant" />

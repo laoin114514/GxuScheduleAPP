@@ -54,13 +54,13 @@ class ExamScheduleStatsTest {
     }
 
     @Test
-    fun `只有日期时按当天整天处理`() {
-        val text = "2026-07-16"
-
-        assertEquals(at(2026, 7, 16, 0, 0), ExamScheduleStats.startAt(text, zone))
-        assertEquals(at(2026, 7, 16, 23, 59), ExamScheduleStats.endAt(text, zone))
-        // 当天中午仍算进行中，而不是因为缺时间段被判成待定
-        assertEquals(ExamStatus.ONGOING, ExamScheduleStats.statusOf(text, at(2026, 7, 16, 12, 0), zone))
+    fun `只有日期或时段无效不生成倒计时`() {
+        listOf("2026-07-16", "2026-07-16(25:00-26:00)", "2026-07-16(09:00-09:00)").forEach { text ->
+            assertNull(ExamScheduleStats.startAt(text, zone))
+            assertNull(ExamScheduleStats.endAt(text, zone))
+            assertEquals(ExamStatus.UNKNOWN, ExamScheduleStats.statusOf(text, at(2026, 7, 16, 12, 0), zone))
+            assertEquals("具体时间待定", ExamScheduleStats.countdown(exam(time = text), 0, zone))
+        }
     }
 
     @Test
@@ -87,14 +87,14 @@ class ExamScheduleStatsTest {
     // ── 状态边界 ──────────────────────────────────────────
 
     @Test
-    fun `状态边界取闭区间`() {
+    fun `开考包含结束不包含`() {
         val text = "2026-07-16(15:00-17:00)"
         val start = at(2026, 7, 16, 15, 0)
         val end = at(2026, 7, 16, 17, 0)
 
         assertEquals(ExamStatus.NOT_STARTED, ExamScheduleStats.statusOf(text, start - 1, zone))
         assertEquals(ExamStatus.ONGOING, ExamScheduleStats.statusOf(text, start, zone))
-        assertEquals(ExamStatus.ONGOING, ExamScheduleStats.statusOf(text, end, zone))
+        assertEquals(ExamStatus.FINISHED, ExamScheduleStats.statusOf(text, end, zone))
         assertEquals(ExamStatus.FINISHED, ExamScheduleStats.statusOf(text, end + 1, zone))
     }
 
@@ -155,11 +155,12 @@ class ExamScheduleStatsTest {
     }
 
     @Test
-    fun `时间待定只出现在全部里`() {
+    fun `时间待定可单独筛选`() {
         val now = at(2026, 7, 16, 12, 0)
         val list = mixedList()
 
-        ExamFilter.values().filter { it != ExamFilter.ALL }.forEach { filter ->
+        assertEquals(listOf("时间待定"), ExamScheduleStats.filter(list, ExamFilter.UNKNOWN, now, zone).map { it.courseName })
+        ExamFilter.values().filter { it != ExamFilter.ALL && it != ExamFilter.UNKNOWN }.forEach { filter ->
             assertTrue(
                 filter.name,
                 ExamScheduleStats.filter(list, filter, now, zone).none { it.courseName == "时间待定" }

@@ -1,6 +1,8 @@
 package com.cherry.wakeupschedule
 
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.component.StyledDialog
+import androidx.lifecycle.repeatOnLifecycle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -114,7 +116,7 @@ class ExamScheduleActivity : BaseActivity() {
                 setIndicatorColor(themeColor(com.google.android.material.R.attr.colorPrimary))
             }
 
-        adapter = ExamScheduleAdapter()
+        adapter = ExamScheduleAdapter(::showDetail)
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.adapter = adapter
 
@@ -136,6 +138,14 @@ class ExamScheduleActivity : BaseActivity() {
 
         buildFilterChips()
         loadSemesters()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                while (true) {
+                    kotlinx.coroutines.delay(60000L - System.currentTimeMillis() % 60000L)
+                    if (renderedOnce && !querying) renderExams()
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -230,19 +240,79 @@ class ExamScheduleActivity : BaseActivity() {
 
     // ── 渲染 ──────────────────────────────────────────────
 
+    private fun showDetail(exam: ExamScheduleEntity) {
+        val date = ExamScheduleStats.dateOf(exam.examTime)
+        val start = ExamScheduleStats.startAt(exam.examTime)
+        val end = ExamScheduleStats.endAt(exam.examTime)
+        val prefs = getSharedPreferences("exam_notes", MODE_PRIVATE)
+        val identity = listOf(JwxtAuthManager.getBoundUsername(), exam.semesterId, exam.paperId, exam.courseCode,
+            exam.courseName, exam.examName, exam.teachingClassName, if (exam.paperId.isBlank()) exam.examTime else "")
+        val key = java.util.UUID.nameUUIDFromBytes(identity.joinToString("\u0000").toByteArray()).toString()
+        val note = prefs.getString(key, "").orEmpty()
+        val term = currentSemester()
+        val week = if (term != null && term.startDate > 0 && date != null) {
+            val first = java.time.Instant.ofEpochMilli(term.startDate).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            val days = java.time.temporal.ChronoUnit.DAYS.between(first, date)
+            (days / 7 + 1).takeIf { days >= 0 && it <= term.totalWeeks }
+        } else null
+        val lines = listOfNotNull(
+            ExamScheduleStats.countdown(exam, System.currentTimeMillis()),
+            exam.examName, exam.examTime, week?.let { "第 ${it} 教学周" },
+            if (start != null && end != null) "时长  ${(end - start) / 60000} 分钟" else null,
+            "考场  ${ExamScheduleStats.locationLabel(exam)}",
+            "课程代码" to exam.courseCode, "教师" to exam.teacher, "教学班" to exam.teachingClassName,
+            "学分" to exam.credits, "考核方式" to exam.assessmentMethod, "备注" to note
+        ).mapNotNull {
+            if (it is Pair<*, *>) it.second.toString().takeIf(String::isNotBlank)?.let { v -> "${it.first}  $v" }
+            else it.toString().takeIf(String::isNotBlank)
+        }
+        val builder = StyledDialog.Builder(this).title(exam.courseName)
+            .view(detailText(lines.joinToString("\n")))
+            .positiveButton("看课表") { courseTimes(exam.semesterId, exam.courseName, exam.courseCode) }
+            .negativeButton("备注") {
+                val field = android.widget.EditText(this).apply { setText(note); hint = "仅保存在本机" }
+                StyledDialog.Builder(this).title("考试备注").view(field).negativeButton("取消")
+                    .positiveButton("保存") {
+                        if (currentSemester()?.id == exam.semesterId) prefs.edit().putString(key, field.text.toString().trim()).apply()
+                    }.show()
+            }
+        if (exam.classroom.isNotBlank()) builder.neutralButton("复制考场") {
+            getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("考场", exam.classroom))
+            toast("考场已复制")
+        }
+        builder.show()
+    }
+
+    private var renderVersion = 0L
     private suspend fun renderExams(revealAfterFade: Boolean = false) {
         val filterAtStart = currentFilter
         // 状态与排序共用同一个「现在」，避免列表顺序和徽标互相矛盾
         val now = System.currentTimeMillis()
-        semesterExams = examDataManager.loadExams()
+        val version = ++renderVersion
+        val term = examDataManager.selectedSemesterId
+        val data = examDataManager.loadExams()
+        if (version != renderVersion || term != examDataManager.selectedSemesterId) return
+        semesterExams = data
+        val focus = ExamScheduleStats.focus(data, now)
+        findViewById<TextView>(R.id.exam_focus).apply {
+            text = when {
+                focus != null -> "${ExamScheduleStats.countdown(focus, now)}\n${focus.courseName} · ${ExamScheduleStats.locationLabel(focus)}"
+                data.isEmpty() -> "考试安排"
+                data.any { ExamScheduleStats.startAt(it.examTime) == null } -> "有考试时间待定"
+                else -> "本学期考试已结束"
+            }
+            setOnClickListener { if (focus != null) showDetail(focus) }
+        }
 
         // 加载期间用户又切了筛选：本次结果作废，等新的渲染（避免旧结果盖掉新结果）
         if (filterAtStart != currentFilter) return
 
-        val visible = ExamScheduleStats.sort(
+        val sorted = ExamScheduleStats.sort(
             ExamScheduleStats.filter(semesterExams, filterAtStart, now),
             now
         )
+        val visible = sorted.groupBy { ExamScheduleStats.dateOf(it.examTime) }.values.flatten()
         // 状态层（loading/空态）正显示时：结果落位后等它淡出再播列表入场，顺序更自然；
         // 这种"数据落位"每次查询完成都值得播一次，不属于返回/转屏时的重复入场
         val statusWasShowing = status.isShowing

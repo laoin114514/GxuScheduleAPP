@@ -462,6 +462,7 @@ object JwxtAuthManager {
     fun getBoundUsername(): String = JwxtAccountManager.getUsername()
 
     fun unbind() {
+        App.instance.getSharedPreferences("exam_notes", 0).edit().clear().apply()
         GradeDetails.clear()
         JwxtAccountManager.clear()
         // 清除持久化会话与健康档案，避免残留 cookie / 节点记录影响下次绑定

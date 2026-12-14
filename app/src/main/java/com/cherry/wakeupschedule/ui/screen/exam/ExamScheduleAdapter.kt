@@ -16,12 +16,12 @@ import com.google.android.material.color.MaterialColors
  * 考试安排列表适配器。
  *
  * 状态徽标文案与颜色都来自 [ExamScheduleStats]：进行中额外点亮左侧竖条与主色描边，
- * 已结束整体压暗。列表没有点击行为（本页没有详情层）。
+ * 已结束整体压暗。点击进入本地详情。
  *
  * [submit] 需要调用方传入统一的 [now]：状态与排序必须用同一个「现在」，
  * 否则列表顺序与徽标可能自相矛盾。
  */
-class ExamScheduleAdapter : RecyclerView.Adapter<ExamScheduleAdapter.ExamViewHolder>() {
+class ExamScheduleAdapter(private val detail: (ExamScheduleEntity) -> Unit) : RecyclerView.Adapter<ExamScheduleAdapter.ExamViewHolder>() {
 
     private val items = mutableListOf<ExamScheduleEntity>()
     private var now: Long = 0L
@@ -46,6 +46,11 @@ class ExamScheduleAdapter : RecyclerView.Adapter<ExamScheduleAdapter.ExamViewHol
         Motion.resetScale(holder.itemView)
         holder.itemView.alpha = 1f
         holder.itemView.translationY = 0f
+        val day = ExamScheduleStats.dateOf(items[position].examTime)
+        holder.itemView.findViewById<TextView>(R.id.exam_day).apply {
+            visibility = if (day != null && (position == 0 || ExamScheduleStats.dateOf(items[position - 1].examTime) != day)) View.VISIBLE else View.GONE
+            if (day != null) text = "${day.year}年${ExamScheduleStats.dayLabel(day)} · 当日显示 ${items.count { ExamScheduleStats.dateOf(it.examTime) == day }} 场"
+        }
         holder.bind(items[position])
     }
 
@@ -70,10 +75,16 @@ class ExamScheduleAdapter : RecyclerView.Adapter<ExamScheduleAdapter.ExamViewHol
             val outlineColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOutline)
             val outlineVariant = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOutlineVariant)
 
+            itemView.setOnClickListener { detail(exam) }
             courseName.text = exam.courseName
             examName.text = exam.examName
             examName.visibility = if (exam.examName.isBlank()) View.GONE else View.VISIBLE
-            examTime.text = exam.examTime.ifBlank { "时间待定" }
+            val date = ExamScheduleStats.dateOf(exam.examTime)
+            examTime.text = when {
+                date == null -> exam.examTime.ifBlank { "时间待定" }
+                status == ExamStatus.UNKNOWN -> "${ExamScheduleStats.dayLabel(date)} · 具体时间待定"
+                else -> "${ExamScheduleStats.dayLabel(date)} · " + exam.examTime.substringAfter(date.toString(), exam.examTime).trim('(', ')', '（', '）', ' ')
+            }
             // 场地只用教务的 cdmc，为空显示「地点待定」（不回退 jxdd）
             classroom.text = ExamScheduleStats.locationLabel(exam)
 
