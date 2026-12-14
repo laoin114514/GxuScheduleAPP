@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.cherry.wakeupschedule.model.GradeEntity
 import com.cherry.wakeupschedule.model.SemesterEntity
+import com.cherry.wakeupschedule.service.GradeDetails
 import com.cherry.wakeupschedule.service.GradeDataManager
 import com.cherry.wakeupschedule.service.GradeImportService
 import com.cherry.wakeupschedule.service.JwxtAuthManager
@@ -27,6 +28,7 @@ import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.screen.grade.GradeFilter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeStats
 import com.cherry.wakeupschedule.ui.screen.grade.GradeSummary
+import com.cherry.wakeupschedule.ui.component.StyledDialog
 import com.cherry.wakeupschedule.ui.component.PageStatusController
 import com.cherry.wakeupschedule.ui.component.SemesterExpandPicker
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
@@ -413,30 +415,104 @@ class GradeQueryActivity : BaseActivity() {
 
     // ── 成绩详情 ──────────────────────────────────────────
 
-    private fun showDetail(grade: GradeEntity) {
-        if (!JwxtAuthManager.isBound()) {
-            AppToast.warn(this, "请先绑定教务账号")
-            return
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add("缓存本学期详情").setOnMenuItemClickListener {
+            val semester = currentSemester()
+            val grades = semesterGrades.filter { it.semesterId == semester?.id }
+            if (grades.isEmpty() || semester == null) toast("请先查询该学期成绩")
+            else StyledDialog.Builder(this).title("缓存${semester.label}成绩详情")
+                .message("共 ${grades.size} 条，跳过有效缓存，逐门获取分项。停止后已保存的详情仍可离线查看。")
+                .negativeButton("取消")
+                .positiveButton("开始缓存") { cacheDetails(grades) }.show()
+            true
         }
-        if (grade.classId.isBlank() || grade.studentId.isBlank()) {
-            AppToast.warn(this, "该成绩缺少详情参数")
-            return
-        }
-
-        val dialog = GradeDetailDialog.show(this, grade)
-        lifecycleScope.launch {
-            val result = JwxtAuthManager.doWithAuth { client ->
-                client.grades().detail(
-                    grade.classId, grade.schoolYear, grade.term, grade.studentId, grade.courseName
-                )
-            }
-            if (isFinishing || isDestroyed) return@launch
-            result.onSuccess { dialog.bind(it) }
-                .onFailure { dialog.showError(it.message ?: "获取成绩详情失败") }
-        }
+        return true
     }
 
-    // ── 状态 / 工具 ───────────────────────────────────────
+    private fun historical(id: Long, now: Long): Boolean {
+        val semester = SemesterManager.getAll().find { it.id == id } ?: return false
+        return semester.startDate > 0 && semester.totalWeeks > 0 &&
+            now >= semester.startDate + semester.totalWeeks * 7L * 86400000L
+    }
+
+    private fun cacheDetails(grades: List<GradeEntity>) {
+        val progress = TextView(this).apply { gravity = android.view.Gravity.CENTER }
+        var job: kotlinx.coroutines.Job? = null
+        val dialog = StyledDialog.Builder(this).title("正在缓存成绩详情").view(progress)
+            .negativeButton("停止") { job?.cancel() }.show()
+        val failed = mutableListOf<GradeEntity>()
+        job = lifecycleScope.launch {
+            grades.forEachIndexed { index, grade ->
+                if (!dialog.isShowing) return@launch
+                progress.text = "${index + 1} / ${grades.size} · ${grade.courseName}"
+                try {
+                    val record = GradeDetails.Record(this@GradeQueryActivity, grade)
+                    check(record.valid())
+                    val cached = record.cached()
+                    val now = System.currentTimeMillis()
+                    if (cached == null || !GradeDetails.fresh(cached, GradeDetails.decode(cached.payload),
+                            historical(grade.semesterId, now), now)) record.refresh()
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    failed.add(grade)
+                }
+            }
+            if (!dialog.isShowing) return@launch
+            dialog.dismiss()
+            if (failed.isEmpty()) toast("已缓存 ${grades.size} 条成绩详情")
+            else StyledDialog.Builder(this@GradeQueryActivity).title("缓存完成")
+                .message("已保存 ${grades.size - failed.size} 条，${failed.size} 条未获取。可单独打开课程检查详情。")
+                .negativeButton("关闭").positiveButton("重试未获取项") { cacheDetails(failed) }.show()
+        }
+        dialog.setOnCancelListener { job.cancel() }
+    }
+
+    private fun showDetail(grade: GradeEntity) {
+        val dialog = GradeDetailDialog.show(this, grade)
+        dialog.bind()
+        val record = GradeDetails.Record(this, grade)
+        var lastSync = ""
+        fun load(force: Boolean) {
+            dialog.status("正在读取成绩详情…", busy = true)
+            lifecycleScope.launch {
+                try {
+                    if (!record.valid()) {
+                        dialog.status("详情参数不足或存在重复记录，请重新查询该学期")
+                        return@launch
+                    }
+                    if (!dialog.isShowing) return@launch
+                    val cached = record.cached()
+                    val detail = cached?.let { runCatching { GradeDetails.decode(it.payload) }.getOrNull() }
+                    val now = System.currentTimeMillis()
+                    val historical = historical(grade.semesterId, now)
+                    fun stamp(time: Long) = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", time).toString()
+                    if (detail != null && cached != null && record.sameAccount()) {
+                        dialog.bind(detail)
+                        lastSync = "已缓存 · " + stamp(cached.fetchedAt)
+                        if (!force && GradeDetails.fresh(cached, detail, historical, now)) {
+                            dialog.status(lastSync) { load(true) }
+                            return@launch
+                        }
+                    }
+                    if (!dialog.isShowing) return@launch
+                    dialog.status("正在更新分项成绩…", busy = true)
+                    val result = record.refresh()
+                    if (!dialog.isShowing || !record.sameAccount()) return@launch
+                    dialog.bind(GradeDetails.decode(result.payload))
+                    lastSync = "已同步 · " + stamp(result.fetchedAt)
+                    dialog.status(lastSync) { load(true) }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    if (!record.sameAccount()) dialog.dismiss()
+                    else dialog.status(listOf("分项获取失败，请稍后重试", lastSync)
+                        .filter { it.isNotBlank() }.joinToString("\n")) { load(true) }
+                }
+            }
+        }
+        load(false)
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

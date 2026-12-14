@@ -53,7 +53,11 @@ class GradeDataManager private constructor(context: Context) {
         }
 
     suspend fun clearAll() {
-        withContext(Dispatchers.IO) { dao.deleteAllGrades() }
+        GradeDetails.clear()
+        db.withTransaction {
+            dao.clearDetails()
+            dao.deleteAllGrades()
+        }
     }
 
     companion object {

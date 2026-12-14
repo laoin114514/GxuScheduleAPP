@@ -8,6 +8,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface GradeDao {
+    @Query("SELECT * FROM grade_details WHERE recordKey = :key")
+    suspend fun detail(key: String): GradeDetailEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveDetail(detail: GradeDetailEntity)
+
+    @Query("DELETE FROM grade_details")
+    suspend fun clearDetails()
+
 
     @Query("SELECT * FROM grades ORDER BY id")
     fun getAllGradesFlow(): Flow<List<GradeEntity>>

@@ -28,10 +28,11 @@
         android:layout_marginTop="12dp"
         android:layout_marginBottom="8dp" />
 
-    <FrameLayout
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="120dp">
+        android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
         <!-- 明细行由代码动态添加 -->
         <LinearLayout
@@ -62,7 +63,18 @@
             android:textSize="@dimen/text_body_small"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
-    </FrameLayout>
+        <TextView
+            android:id="@+id/btn_detail_refresh"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center"
+            android:background="?attr/selectableItemBackground"
+            android:text="刷新成绩详情"
+            android:textColor="?attr/colorPrimary"
+            android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
 
     <View
         android:layout_width="match_parent"

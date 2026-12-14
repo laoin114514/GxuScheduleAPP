@@ -77,38 +77,48 @@ class GradeDetailDialog private constructor(
         loading.setIndicatorColor(primaryColor)
     }
 
-    /** 填充解析结果 */
-    fun bind(detail: GradeDetail) {
-        loading.visibility = View.GONE
-        message.visibility = View.GONE
+    fun status(text: String, busy: Boolean = false, refresh: (() -> Unit)? = null) {
+        if (!isShowing) return
+        loading.visibility = if (busy) View.VISIBLE else View.GONE
+        message.visibility = View.VISIBLE
+        message.text = text
+        findViewById<View>(R.id.btn_detail_refresh).apply {
+            visibility = if (refresh != null && !busy) View.VISIBLE else View.GONE
+            setOnClickListener { refresh?.invoke() }
+        }
+    }
+
+    fun bind(detail: GradeDetail? = null) {
+        if (!isShowing) return
         content.visibility = View.VISIBLE
         content.removeAllViews()
-
-        detail.courseName?.takeIf { it.isNotBlank() }?.let {
-            findViewById<TextView>(R.id.tv_title).text = it
-        }
-
-        val hasBreakdown = detail.usualScore != null || detail.usualRatio != null ||
-            detail.finalScore != null || detail.finalRatio != null
-
-        detail.totalScore?.let { addRow("总评成绩", null, it, highlight = true) }
-        if (hasBreakdown) {
-            addRow("平时成绩", detail.usualRatio?.let { "$it%" }, detail.usualScore)
-            addRow("期末成绩", detail.finalRatio?.let { "$it%" }, detail.finalScore)
-        }
-        detail.passLine?.takeIf { it.isNotBlank() }?.let {
-            addRow("期末强制达标线", null, "$it 分")
-        }
-
-        // 没有解析出任何结构化成绩时，退回原始明细行
-        if (detail.totalScore == null && !hasBreakdown) {
-            detail.rows.forEach { addRow(it.label, null, it.value) }
+        val score = grade.score.ifBlank { grade.percentageScore }.ifBlank { detail?.totalScore ?: "—" }
+        addRow("总评成绩", null, score, highlight = true)
+        if (detail != null) {
+            if (detail.usualScore != null || detail.usualRatio != null)
+                addRow("平时成绩", detail.usualRatio?.let { "$it%" }, detail.usualScore)
+            if (detail.finalScore != null || detail.finalRatio != null)
+                addRow("期末成绩", detail.finalRatio?.let { "$it%" }, detail.finalScore)
+            detail.passLine?.takeIf { it.isNotBlank() }?.let { addRow("期末强制达标线", null, "$it 分") }
+            detail.rows.distinctBy { it.label to it.value }.forEach { row ->
+                val known = when (row.label.trim('【', '】', ' ')) {
+                    "总评", "总评成绩" -> detail.totalScore != null
+                    "平时", "平时成绩" -> detail.usualScore != null
+                    "期末", "期末成绩" -> detail.finalScore != null
+                    "期末强制达标线" -> detail.passLine != null
+                    else -> false
+                }
+                if (!known) addRow(row.label, null, row.value)
+            }
         }
 
         // 学分/绩点/教师/发布时间来自成绩列表条目，详情接口不返回
         val info = listOf(
             "学分" to GradeStats.formatCreditValue(grade),
             "绩点" to grade.gradePoint.trim().ifBlank { null },
+            "学分绩点" to grade.creditGradePoint,
+            "课程性质" to grade.courseNature,
+            "考核方式" to grade.assessmentMethod,
             "教师" to grade.teacherName.trim().ifBlank { null },
             "成绩发布时间" to grade.publishedAt.trim().ifBlank { null }
         ).filter { !it.second.isNullOrBlank() }
@@ -118,17 +128,6 @@ class GradeDetailDialog private constructor(
             info.forEach { addRow(it.first, null, it.second) }
         }
 
-        if (content.childCount == 0) showMessage("该课程没有更多成绩明细")
-    }
-
-    /** 拉取失败 */
-    fun showError(text: String) = showMessage(text)
-
-    private fun showMessage(text: String) {
-        loading.visibility = View.GONE
-        content.visibility = View.GONE
-        message.visibility = View.VISIBLE
-        message.text = text
     }
 
     /**
@@ -171,7 +170,9 @@ class GradeDetailDialog private constructor(
         row.addView(left)
 
         row.addView(TextView(context).apply {
-            text = value ?: ""
+            maxWidth = (context.resources.displayMetrics.widthPixels * .41f).toInt().coerceAtMost(dp(180))
+            gravity = Gravity.END
+            text = value ?: "—"
             setTextSizeRes(if (highlight) R.dimen.text_headline else R.dimen.text_subtitle)
             setTextColor(
                 if (highlight) primaryColor
