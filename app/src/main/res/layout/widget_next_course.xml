@@ -4,12 +4,23 @@
      每行与 2×2 同构三行：课名 / 教室 + 徽标 / 起止时间，左侧通高圆角色棒；
      徽标挂在教室行右端，课名行独占整行宽度，长课名也不会被徽标挤掉。
      注意：RemoteViews 白名单不允许裸 <View>，色条用 FrameLayout 承载。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_backplate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_card" />
+
+<LinearLayout
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_widget_card"
     android:paddingStart="14dp"
     android:paddingEnd="14dp"
     android:paddingTop="12dp"
@@ -229,3 +240,4 @@
         android:layout_weight="1" />
 
 </LinearLayout>
+</FrameLayout>

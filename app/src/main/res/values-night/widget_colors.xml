@@ -22,4 +22,14 @@
     <color name="widget_pill_text_gray">#8D9199</color>
 
     <color name="widget_bar_neutral">#64748B</color>
+    <color name="widget_purple_start">#302742</color>
+    <color name="widget_purple_end">#17141F</color>
+    <color name="widget_blue_start">#1C324C</color>
+    <color name="widget_blue_end">#101722</color>
+    <color name="widget_mint_start">#163B36</color>
+    <color name="widget_mint_end">#0E1D1C</color>
+    <color name="widget_gold_start">#3C2E17</color>
+    <color name="widget_gold_end">#1C170E</color>
+    <color name="widget_pink_start">#432331</color>
+    <color name="widget_pink_end">#20141A</color>
 </resources>

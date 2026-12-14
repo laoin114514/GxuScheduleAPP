@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -36,7 +35,7 @@ import kotlin.math.abs
  * - 15 分钟兜底刷新并入「所有小组件共用的一条闹钟」，不再每款组件各挂一条；
  * - PendingIntent 全部进程内复用，避免每次刷新都跨进程申请一遍。
  */
-class MinimalWidgetProvider : AppWidgetProvider() {
+class MinimalWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.minimal.ACTION_REFRESH"
@@ -661,7 +660,7 @@ class MinimalWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.tv_countdown, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             renderContent(context, views, content, currentTimeSeconds)
-            AppWidgetManager.getInstance(context).updateAppWidget(staleIds, views)
+            AppWidgetManager.getInstance(context).submitStyled(context, staleIds, views)
             rememberSignatures(staleIds, content.signature)
         } catch (e: Exception) {
             e.printStackTrace()

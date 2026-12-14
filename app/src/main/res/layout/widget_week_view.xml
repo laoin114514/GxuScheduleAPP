@@ -4,12 +4,23 @@
      各 weight=2，9-10 节为薄空档 weight=1），一门课 = 一个整块容器，
      块内两行：课名（粗）+ 教室；底色由 Provider 按 FIXED_COURSE_COLORS
      对应的 widget_week_chip_1..9 设置（半透明填充+描边，与课表同画法）。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_backplate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_card" />
+
+<LinearLayout
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_widget_card"
     android:padding="10dp">
 
     <LinearLayout
@@ -754,3 +765,4 @@
         android:maxLines="1" />
 
 </LinearLayout>
+</FrameLayout>

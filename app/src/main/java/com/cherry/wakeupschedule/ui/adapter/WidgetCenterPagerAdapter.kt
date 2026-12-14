@@ -153,6 +153,10 @@ class WidgetCenterPagerAdapter(
 
     override fun onBindViewHolder(holder: PageHolder, position: Int) {
         holder.pageIndex = position
+        val style = com.cherry.wakeupschedule.widget.WidgetAppearance.read(holder.itemView.context)
+        for (id in intArrayOf(R.id.preview_widget, R.id.preview_widget_small)) {
+            holder.itemView.findViewById<android.view.View>(id)?.let(style::preview)
+        }
 
         // 今日课程 / 下一门课提醒两页各有 4×2 + 2×2 两个变体出口，其余页只有一个
         holder.footers.forEach { (footer, targetPage) ->

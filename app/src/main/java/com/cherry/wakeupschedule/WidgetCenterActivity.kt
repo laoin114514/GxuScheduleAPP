@@ -28,6 +28,7 @@ import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
+import com.cherry.wakeupschedule.widget.WidgetAppearance
 import com.cherry.wakeupschedule.widget.WidgetPinPolicy
 import com.cherry.wakeupschedule.widget.WidgetPinSupport
 import java.lang.ref.WeakReference
@@ -238,7 +239,71 @@ class WidgetCenterActivity : BaseActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
-    // ── 右下角「?」：使用说明 + 找不到小组件的排查 ──
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add("外观").apply {
+            setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener {
+                showWidgetAppearance()
+                true
+            }
+        }
+        return true
+    }
+
+    private fun showWidgetAppearance() {
+        val original = WidgetAppearance.read(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val preview = layoutInflater.inflate(R.layout.widget_minimal_preview, content, false)
+        val sample = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(ThemeManager.currentPalette(context).primaryContainer,
+                    ThemeManager.currentPalette(context).surfaceContainerHigh)
+            ).apply { cornerRadius = dp(18).toFloat() }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            addView(preview, ViewGroup.LayoutParams.MATCH_PARENT, dp(158))
+        }
+        val themed = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+            text = "跟随应用主题渐变"
+            isChecked = original.themed
+            minHeight = dp(52)
+        }
+        val label = android.widget.TextView(this)
+        val slider = com.google.android.material.slider.Slider(this).apply {
+            valueFrom = 0f
+            valueTo = 100f
+            stepSize = 1f
+            value = (100 - original.opacity).toFloat()
+            isTickVisible = false
+            contentDescription = "背景透明度"
+        }
+        fun selection() = WidgetAppearance(themed.isChecked, 100 - slider.value.roundToInt())
+        fun render() {
+            selection().preview(preview)
+            label.text = "背景透明度  ${slider.value.roundToInt()}%"
+        }
+        themed.setOnCheckedChangeListener { _, _ -> render() }
+        slider.addOnChangeListener { _, _, _ -> render() }
+        content.addView(sample)
+        content.addView(themed)
+        content.addView(label)
+        content.addView(slider)
+        content.addView(android.widget.TextView(this).apply {
+            text = "应用到所有桌面小组件。透明度较高时，请注意壁纸与文字的对比度。"
+            setTextColor(ThemeManager.currentPalette(context).onSurfaceVariant)
+            textSize = 13f
+        })
+        render()
+        StyledDialog.Builder(this).title("小组件外观").view(content)
+            .negativeButton("取消")
+            .positiveButton("应用") {
+                if (selection() != original) {
+                    selection().save(this)
+                    pagerAdapter.notifyDataSetChanged()
+                }
+            }.show()
+    }
 
     private fun showHelpDialog() {
         StyledDialog.Builder(this)

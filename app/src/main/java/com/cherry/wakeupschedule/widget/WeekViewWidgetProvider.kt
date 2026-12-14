@@ -2,7 +2,6 @@ package com.cherry.wakeupschedule.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -24,7 +23,7 @@ import java.util.Calendar
  * 内容只在跨天/课程变更时变化，刷新依赖 30 分钟链式闹钟（ScheduleWidgetUpdateService）
  * 与 0 点跨天闹钟，自身不额外调度。
  */
-class WeekViewWidgetProvider : AppWidgetProvider() {
+class WeekViewWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.weekview.ACTION_REFRESH"
@@ -133,7 +132,7 @@ class WeekViewWidgetProvider : AppWidgetProvider() {
         if (appWidgetIds.isNotEmpty()) {
             // 各实例内容完全一致：只构建一份 RemoteViews，一次 IPC 批量下发
             val views = buildRemoteViews(context)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            appWidgetManager.submitStyled(context, appWidgetIds, views)
         }
     }
 

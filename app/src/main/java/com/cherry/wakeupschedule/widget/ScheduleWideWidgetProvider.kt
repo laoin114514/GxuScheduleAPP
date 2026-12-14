@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -27,7 +26,7 @@ import java.util.Calendar
  * 性能口径（工作流 C）：与 2×2 相同 —— 无实例纯内存短路；有实例直接进程内刷新（不走广播）；
  * 一份 RemoteViews 批量下发；周期/下课闹钟按「已挂状态 / 目标时刻」去重。
  */
-class ScheduleWideWidgetProvider : AppWidgetProvider() {
+class ScheduleWideWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.wide.ACTION_REFRESH"
@@ -107,7 +106,7 @@ class ScheduleWideWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.tv_wide_day, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             updateWidgetContent(context, views)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            appWidgetManager.submitStyled(context, appWidgetIds, views)
 
             // 仅当列表可见内容可能变化时才通知 ListView 重载（每次都通知会重置滚动条导致闪烁）
             val signature = WidgetListSignature.todaySignature(context)

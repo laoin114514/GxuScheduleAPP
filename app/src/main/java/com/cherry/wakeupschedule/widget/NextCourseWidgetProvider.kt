@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -31,7 +30,7 @@ import java.util.Calendar
  * 性能口径（工作流 C）：无实例纯内存短路；有实例直接进程内刷新（不走广播）；
  * 一份 RemoteViews 批量下发；15 分钟周期与状态切换精确闹钟都按「已挂 / 目标时刻」去重。
  */
-class NextCourseWidgetProvider : AppWidgetProvider() {
+class NextCourseWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.next.ACTION_REFRESH"
@@ -117,7 +116,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.tv_next_day, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             updateWidgetContent(context, views)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            appWidgetManager.submitStyled(context, appWidgetIds, views)
         }
         schedulePeriodicUpdate(context)
     }

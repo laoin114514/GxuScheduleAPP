@@ -2,12 +2,23 @@
 <!-- 今日课程概览 4×2（2026-10 新增变体，与 2×2 并存；样式 token 全部沿用 2×2，只做布局扩展）：
      标题行「今日课程 · N 门 | 第N周 · 周X」+ 彩底行卡 ListView（双行：课名+徽标+起时间 / 教室·节次+止时间），
      110dp 可见约 2 门，可上下滑动。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_backplate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_card" />
+
+<LinearLayout
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_widget_card"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
     android:paddingTop="6dp"
@@ -74,3 +85,4 @@
         android:visibility="gone" />
 
 </LinearLayout>
+</FrameLayout>

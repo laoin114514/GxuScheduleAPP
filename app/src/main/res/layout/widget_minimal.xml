@@ -3,12 +3,23 @@
      顶部状态（上课中 / 当前无课）贴顶，其余 5 行作为一整块在卡片里竖向居中 ——
      时间+倒计时说明 / 倒计时（固定两位时分秒，autoSize 撑满宽度）/ 课名 / 教室 / 教师，全部居中。
      配色见 widget_colors.xml -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_backplate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_card" />
+
+<LinearLayout
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_widget_card"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
     android:paddingTop="8dp"
@@ -139,3 +150,4 @@
     </LinearLayout>
 
 </LinearLayout>
+</FrameLayout>

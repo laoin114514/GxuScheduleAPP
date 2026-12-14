@@ -42,4 +42,14 @@
 
     <!-- 周视图课程块教室行文字（白 70%，主题无关） -->
     <color name="widget_chip_room_text">#B3FFFFFF</color>
+    <color name="widget_purple_start">#E5DCFF</color>
+    <color name="widget_purple_end">#F7F4FF</color>
+    <color name="widget_blue_start">#CDE2FF</color>
+    <color name="widget_blue_end">#F1F6FF</color>
+    <color name="widget_mint_start">#C6F0E6</color>
+    <color name="widget_mint_end">#F0FCF8</color>
+    <color name="widget_gold_start">#F5E0AB</color>
+    <color name="widget_gold_end">#FFF9E9</color>
+    <color name="widget_pink_start">#FFDCE7</color>
+    <color name="widget_pink_end">#FFF3F7</color>
 </resources>

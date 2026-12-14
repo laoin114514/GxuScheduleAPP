@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -29,7 +28,7 @@ import java.util.Calendar
  * 刷新链与 4×2 完全共用（15 分钟兜底、0 点跨天、分钟 tick、上下课状态切换），
  * 状态切换精确闹钟用独立 requestCode（10018），移除本组件不会影响 4×2 的闹钟。
  */
-class NextCourseCompactWidgetProvider : AppWidgetProvider() {
+class NextCourseCompactWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.next.compact.ACTION_REFRESH"
@@ -102,7 +101,7 @@ class NextCourseCompactWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.tv_compact_day, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             updateWidgetContent(context, views)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            appWidgetManager.submitStyled(context, appWidgetIds, views)
         }
         schedulePeriodicUpdate(context)
     }
