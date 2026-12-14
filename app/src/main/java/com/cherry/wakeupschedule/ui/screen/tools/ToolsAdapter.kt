@@ -25,7 +25,7 @@ import com.cherry.wakeupschedule.ui.theme.ThemeManager
  * 工具页列表适配器：推荐大卡 + 分组标题 + 自适应图标网格 / 双列大卡。
  * 行视图全部代码构建（与 WeekPagerAdapter 同一风格），颜色走主题属性。
  */
-class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
+class ToolsAdapter(private val arrange: (String, String) -> Unit) : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
 
     private var rows: List<ToolsRow> = emptyList()
 
@@ -305,6 +305,22 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 ).apply { topMargin = dp(ctx, 7) })
 
                 setOnClickListener { handleClick(it, item) }
+                if (!item.isComingSoon && item.id != "export") {
+                    setOnLongClickListener {
+                        it.startDragAndDrop(android.content.ClipData.newPlainText("工具", item.id),
+                            View.DragShadowBuilder(it), item, 0)
+                    }
+                    setOnDragListener { view, event ->
+                        val source = event.localState as? ToolItem ?: return@setOnDragListener false
+                        when (event.action) {
+                            android.view.DragEvent.ACTION_DRAG_ENTERED -> view.alpha = .55f
+                            android.view.DragEvent.ACTION_DRAG_EXITED,
+                            android.view.DragEvent.ACTION_DRAG_ENDED -> view.alpha = 1f
+                            android.view.DragEvent.ACTION_DROP -> view.post { arrange(source.id, item.id) }
+                        }
+                        true
+                    }
+                }
             }
             grid.addView(cell)
         }
@@ -459,6 +475,11 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
     private fun handleClick(v: View, item: ToolItem) {
         val action = item.onClick
         if (action != null) {
+            if (item.id in setOf("grades", "exams", "classroom", "gpa", "level_exam", "export")) {
+                val prefs = v.context.getSharedPreferences("tools_layout", 0)
+                val used = prefs.getString("recent", "").orEmpty().split(",").filter { it.isNotBlank() }
+                prefs.edit().putString("recent", (listOf(item.id) + used).distinct().take(4).joinToString(",")).apply()
+            }
             action(v.context)
         } else {
             AppToast.info(v.context, v.context.getString(R.string.tools_coming_soon_toast))

@@ -21,6 +21,15 @@ data class ToolItem(
     val isComingSoon: Boolean get() = onClick == null
 
     fun matches(query: String): Boolean =
+        when (id) {
+            "grades" -> "查分 挂科 分数 成绩单"
+            "exams" -> "考场 考试时间 提醒 日历"
+            "classroom" -> "自习 空教室 座位"
+            "gpa" -> "GPA 平均分 学业分析 期末反推"
+            "level_exam" -> "四六级 四级 六级 CET 等级"
+            "export" -> "分享 保存课表 导出图片"
+            else -> ""
+        }.contains(query, ignoreCase = true) ||
         title.contains(query, ignoreCase = true) ||
                 (subtitle?.contains(query, ignoreCase = true) ?: false)
 }

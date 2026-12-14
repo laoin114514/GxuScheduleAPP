@@ -50,4 +50,20 @@ class ToolScreensTest {
             ExamAlarms.cancel(c, id)
         }
     }
+
+    @Test fun toolsSearchAliases() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { page ->
+                val host = page.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as androidx.navigation.fragment.NavHostFragment
+                host.navController.navigate(R.id.nav_tools)
+                host.childFragmentManager.executePendingTransactions()
+                val search = page.findViewById<EditText>(R.id.et_tools_search)
+                val list = page.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler_tools)
+                for (query in listOf("挂科","GPA","自习","考场","四六级","分享")) {
+                    search.setText(query)
+                    assertTrue(query, list.adapter!!.itemCount > 0)
+                }
+            }
+        }
+    }
 }

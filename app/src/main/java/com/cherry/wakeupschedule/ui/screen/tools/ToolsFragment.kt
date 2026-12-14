@@ -1,6 +1,7 @@
 package com.cherry.wakeupschedule.ui.screen.tools
 
 import android.Manifest
+import com.cherry.wakeupschedule.ui.screen.exam.ExamScheduleStats
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -51,7 +52,7 @@ class ToolsFragment : Fragment() {
 
     private var _binding: FragmentToolsBinding? = null
     private val binding get() = _binding!!
-    private val adapter = ToolsAdapter()
+    private val adapter = ToolsAdapter { from, to -> if (_binding != null) arrange(from, to) }
 
     /** 当前打开的课表导出预览弹窗（View 销毁时关掉，避免窗口泄漏） */
     private var exportDialog: ScheduleExportDialog? = null
@@ -155,6 +156,7 @@ class ToolsFragment : Fragment() {
         // 绑定/解绑后会原地回到本页（View 不重建），登录态可能已变，重算一次列表。
         // 传当前搜索词：否则正在搜索时切出去回来，过滤会被静默清掉。
         val b = _binding ?: return
+        loadHighlights()
         refresh(b.etToolsSearch.text.toString())
     }
 
@@ -207,28 +209,109 @@ class ToolsFragment : Fragment() {
         )),
     )
 
+    private val preferences get() = requireContext().getSharedPreferences("tools_layout", 0)
+    private var highlights = emptyList<ToolItem>()
+    private var refreshNumber = 0
+
+    private fun ids(key: String) = preferences.getString(key, "").orEmpty().split(",").filter(String::isNotBlank)
+
+    private fun loadHighlights() {
+        val account = JwxtAuthManager.getBoundUsername()
+        val version = ++refreshNumber
+        highlights = emptyList()
+        if (account.isBlank() || !JwxtAuthManager.isBound()) return
+        val app = requireContext().applicationContext
+        val tools = buildSections().flatMap { it.items }.associateBy { it.id }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val db = com.cherry.wakeupschedule.model.AppDatabase.getInstance(app)
+            val count = db.gradeDao().getAllGrades().count { it.change.isNotBlank() }
+            val exams = db.examScheduleDao().getAllExams()
+            val next = ExamScheduleStats.focus(exams, System.currentTimeMillis())
+            val timeline = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.cherry.wakeupschedule.widget.NextCourseTimeline.resolve(app)
+            }
+            val remaining = timeline.todayCourses.count {
+                com.cherry.wakeupschedule.widget.CourseTimeUtils.getEndMinutes(app, it) > timeline.nowMinutes
+            }
+            val rooms = app.getSharedPreferences("room_preferences", 0).getStringSet("rooms", emptySet()).orEmpty()
+            if (version != refreshNumber || account != JwxtAuthManager.getBoundUsername()) return@launch
+            highlights = buildList {
+                if (count > 0) add(tools.getValue("grades").copy(title = "$count 条成绩动态", subtitle = "点按查看未读记录"))
+                if (next != null) add(tools.getValue("exams").copy(title = next.courseName,
+                    subtitle = ExamScheduleStats.countdown(next, System.currentTimeMillis())))
+                if (remaining > 0) add(ToolItem("today", "今天还有 $remaining 门课", "查看课表",
+                    R.drawable.ic_mtrl_event_note, onClick = { goTab(R.id.nav_schedule) }))
+                if (rooms.isNotEmpty()) add(tools.getValue("classroom").copy(title = "收藏教室", subtitle = rooms.sorted().take(2).joinToString(" · ")))
+            }
+            refresh(binding.etToolsSearch.text.toString())
+        }
+    }
+
+    private fun arrange(from: String, to: String) {
+        val order = ids("order").toMutableList()
+        buildSections().first().items.map { it.id }.forEach { if (it !in order) order.add(it) }
+        val favorites = ids("favorites").toMutableList()
+        if (from == to) {
+            val removed = favorites.remove(from)
+            if (!removed) favorites.add(from)
+            AppToast.info(requireContext(), if (removed) "已取消收藏" else "已收藏")
+        } else {
+            val items = if (from in favorites && to in favorites) favorites else order
+            val index = items.indexOf(to)
+            if (index >= 0 && items.remove(from)) items.add(index.coerceAtMost(items.size), from)
+        }
+        preferences.edit().putString("order", order.joinToString(","))
+            .putString("favorites", favorites.joinToString(",")).apply()
+        refresh(binding.etToolsSearch.text.toString())
+    }
+
     private fun refresh(query: String) {
         val q = query.trim()
         // 已绑定时把导出提到头图。未绑定时仍可从学习工具导出本地课表。
         val promoted = if (JwxtAuthManager.isBound()) exportTool else importTool
         val feat = promoted.takeIf { q.isEmpty() || it.matches(q) }
-        val secs = buildSections()
+        val expanded = preferences.getBoolean("expanded", false)
+        val sections = buildSections()
+        val tools = sections.flatMap { it.items }.associateBy { it.id }
+        val order = ids("order")
+        val secs = sections
             .map { section ->
                 section.copy(items = section.items.filter {
-                    it.id != promoted.id && (q.isEmpty() || it.matches(q))
-                })
+                    it.id != promoted.id && (q.isEmpty() || it.matches(q)) &&
+                        (expanded || q.isNotEmpty() || !it.isComingSoon)
+                }.sortedBy { order.indexOf(it.id).takeIf { pos -> pos >= 0 } ?: Int.MAX_VALUE })
             }
             .filter { it.items.isNotEmpty() }
 
         val rows = mutableListOf<ToolsRow>()
         feat?.let { rows += ToolsRow.Featured(it) }
+        if (q.isEmpty()) {
+            if (highlights.isNotEmpty()) rows += ToolsRow.CardGrid(highlights)
+            val favorite = ids("favorites").mapNotNull(tools::get)
+            val recent = ids("recent").mapNotNull(tools::get).filter { it !in favorite && it.id != promoted.id }
+            if (favorite.isNotEmpty()) {
+                rows += ToolsRow.SectionTitle("我的收藏")
+                rows += ToolsRow.IconGrid(favorite)
+            }
+            if (recent.isNotEmpty()) {
+                rows += ToolsRow.SectionTitle("最近使用")
+                rows += ToolsRow.IconGrid(recent)
+            }
+        }
         secs.forEach {
-            rows += ToolsRow.SectionTitle(it.title)
+            val hint = if (q.isEmpty() && it.title == sections.first().title) " · 长按松手收藏，拖动排序" else ""
+            rows += ToolsRow.SectionTitle(it.title + hint)
             when (it.style) {
                 ToolSection.Style.ICON_GRID -> rows += ToolsRow.IconGrid(it.items)
                 ToolSection.Style.CARDS -> rows += ToolsRow.CardGrid(it.items)
             }
         }
+        if (q.isEmpty()) rows += ToolsRow.CardGrid(listOf(ToolItem("collapse",
+            if (expanded) "收起未开放工具" else "查看未开放工具", icon = R.drawable.ic_mtrl_swap_horiz, wide = true,
+            onClick = {
+                preferences.edit().putBoolean("expanded", !expanded).apply()
+                refresh("")
+            })))
         adapter.render(rows)
         playCardEntranceIfNeeded()
 
