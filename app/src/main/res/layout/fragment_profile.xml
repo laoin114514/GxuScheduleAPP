@@ -243,7 +243,7 @@
                         app:trackCornerRadius="3dp"
                         app:trackThickness="6dp" />
 
-                    <LinearLayout
+                    <com.cherry.wakeupschedule.ui.widget.SemesterSummaryLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -268,7 +268,7 @@
                             android:textSize="@dimen/text_caption"
                             android:textStyle="bold"
                             android:textColor="?attr/colorPrimary" />
-                    </LinearLayout>
+                    </com.cherry.wakeupschedule.ui.widget.SemesterSummaryLayout>
 
                 </LinearLayout>
 

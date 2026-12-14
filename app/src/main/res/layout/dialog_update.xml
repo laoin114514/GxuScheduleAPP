@@ -46,7 +46,7 @@
         android:textSize="@dimen/text_caption" />
 
     <!-- 底部按钮：跳过此版本 | 稍后 | 立即更新（主操作在右） -->
-    <LinearLayout
+    <com.cherry.wakeupschedule.ui.widget.DialogActionRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -57,7 +57,8 @@
             android:id="@+id/btn_skip_version"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:background="?attr/selectableItemBackground"
             android:gravity="center"
             android:minWidth="48dp"
@@ -69,7 +70,8 @@
         <TextView
             android:id="@+id/btn_later"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginStart="4dp"
             android:background="?attr/selectableItemBackground"
             android:gravity="center"
@@ -82,7 +84,8 @@
         <TextView
             android:id="@+id/btn_update_now"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginStart="8dp"
             android:background="@drawable/bg_primary_pill"
             android:gravity="center"
@@ -92,5 +95,5 @@
             android:textColor="?attr/colorOnPrimary"
             android:textSize="@dimen/text_body_small"
             android:textStyle="bold" />
-    </LinearLayout>
+    </com.cherry.wakeupschedule.ui.widget.DialogActionRow>
 </LinearLayout>

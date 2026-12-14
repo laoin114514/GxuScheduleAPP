@@ -131,7 +131,6 @@ class AppearanceActivity : BaseActivity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 isClickable = true
                 isFocusable = true
                 setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
@@ -159,6 +158,7 @@ class AppearanceActivity : BaseActivity() {
             item.addView(ring)
 
             item.addView(TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 text = name
                 setTextSizeRes(R.dimen.text_caption)
                 gravity = Gravity.CENTER
@@ -343,6 +343,8 @@ class AppearanceActivity : BaseActivity() {
             setPadding(dp(6), dp(5), dp(6), dp(4))
         }
 
+        // 缩略图中的字与格子等比缩放，外侧可操作的标签仍跟随系统字号。
+        root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         // 顶部标题行
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -350,13 +352,13 @@ class AppearanceActivity : BaseActivity() {
         }
         headerRow.addView(TextView(this).apply {
             text = "05月20日"
-            setTextSizeRes(R.dimen.text_label)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
             setTextColor(palette.onSurface)
             typeface = Typeface.DEFAULT_BOLD
         })
         headerRow.addView(TextView(this).apply {
             text = " 第12周"
-            setTextSizeRes(R.dimen.text_micro)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 9f)
             setTextColor(palette.onSurfaceVariant)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -387,7 +389,7 @@ class AppearanceActivity : BaseActivity() {
             // 周几表头
             column.addView(TextView(this).apply {
                 text = weekLabels[day]
-                setTextSizeRes(R.dimen.text_label)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
                 gravity = Gravity.CENTER
                 setTextColor(palette.onSurfaceVariant)
                 layoutParams = LinearLayout.LayoutParams(
@@ -408,7 +410,7 @@ class AppearanceActivity : BaseActivity() {
                 }
                 column.addView(TextView(this).apply {
                     text = name
-                    setTextSizeRes(R.dimen.text_micro)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 9f)
                     gravity = Gravity.CENTER
                     setTextColor(Color.WHITE)
                     typeface = Typeface.DEFAULT_BOLD

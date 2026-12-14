@@ -483,6 +483,12 @@ class WeekPagerAdapter(
                 val root = itemView as ViewGroup
                 val empty = emptyView ?: LayoutInflater.from(ctx)
                     .inflate(R.layout.view_empty_week, root, false).also {
+                        val config = ctx.resources.configuration
+                        if (config.screenHeightDp < 650 || config.fontScale >= 1.5f) {
+                            val art = it.findViewById<View>(R.id.empty_campus)
+                            if (config.screenHeightDp < 450) art.visibility = View.GONE
+                            else art.layoutParams.height = (64 * ctx.resources.displayMetrics.density).toInt()
+                        }
                         root.addView(it)
                         emptyView = it
                     }

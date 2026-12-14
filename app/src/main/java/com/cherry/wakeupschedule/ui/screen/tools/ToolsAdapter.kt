@@ -248,11 +248,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
         card.removeAllViews()
 
         val palette = ThemeManager.currentPalette(ctx)
-        val available = ctx.resources.configuration.screenWidthDp - 40
-        val minCell = (54 * ctx.resources.configuration.fontScale).toInt().coerceAtLeast(52)
-        val columns = if (available >= minCell * 5) 5 else if (row.items.size == 5) 3 else 4
-        val grid = android.widget.GridLayout(ctx).apply {
-            columnCount = columns.coerceAtMost(row.items.size).coerceAtLeast(1)
+        val grid = com.cherry.wakeupschedule.ui.widget.BalancedGrid(ctx).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(0, dp(ctx, 12), 0, dp(ctx, 12)) }
@@ -272,13 +268,6 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
             val cell = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                layoutParams = android.widget.GridLayout.LayoutParams(
-                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f),
-                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
-                ).apply {
-                    width = 0
-                    setMargins(0, dp(ctx, 5), 0, dp(ctx, 5))
-                }
                 // 列表内不做按压缩放（起滑会「粘」），用圆角水波纹表达按压
                 foreground = RippleDrawable(
                     ColorStateList.valueOf(
@@ -361,8 +350,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
             val textCol = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 // 标题行：标题 +（占位功能）「即将上线」小胶囊
+                val stackBadge = config.screenWidthDp < 300 * config.fontScale
                 val titleRow = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
+                    orientation = if (stackBadge) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 titleRow.addView(TextView(ctx).apply {
@@ -386,7 +376,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                     }, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = dp(ctx, 6) })
+                    ).apply {
+                        if (stackBadge) topMargin = dp(ctx, 4) else marginStart = dp(ctx, 6)
+                    })
                 }
                 addView(titleRow, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT

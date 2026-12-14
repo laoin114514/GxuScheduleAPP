@@ -78,7 +78,7 @@
         android:background="?attr/colorOutlineVariant" android:alpha="0.6"
         android:layout_marginTop="16dp" />
 
-    <LinearLayout
+    <com.cherry.wakeupschedule.ui.widget.DialogActionRow
         android:id="@+id/ll_buttons"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -139,6 +139,6 @@
             android:clickable="true"
             android:focusable="true"
             android:visibility="gone" />
-    </LinearLayout>
+    </com.cherry.wakeupschedule.ui.widget.DialogActionRow>
 
 </LinearLayout>
