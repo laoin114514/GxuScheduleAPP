@@ -503,7 +503,7 @@ class MinimalWidgetProvider : AppWidgetProvider() {
             context, calendar,
             classStatusVisible = true,
             inClass = false,
-            courseLabel = if (courses.isEmpty()) "今天没课" else "今日已结束",
+            courseLabel = if (currentWeek <= 0) SemesterWeek.label(currentWeek) else if (courses.isEmpty()) "今天没课" else "今日已结束",
             courseTimeText = null,
             classroom = "",
             teacher = "",

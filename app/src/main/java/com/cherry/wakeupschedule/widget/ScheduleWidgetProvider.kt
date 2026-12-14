@@ -262,7 +262,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
             val weekLabel = arrayOf("", "周一", "周二", "周三", "周四", "周五", "周六", "周日")[dayOfWeek]
             views.setTextViewText(R.id.tv_widget_header, "今日课程 · $todayCount 门")
-            views.setTextViewText(R.id.tv_widget_day, weekLabel)
+            views.setTextViewText(R.id.tv_widget_day, if (currentWeek > 0) weekLabel else SemesterWeek.label(currentWeek))
 
             // 绑定 ListView 到 RemoteViewsService，显示完整今日课程列表（含已结束，标注状态）
             // 使用 data Uri 让系统识别为唯一绑定

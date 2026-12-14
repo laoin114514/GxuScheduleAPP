@@ -199,11 +199,10 @@ class NextCourseCompactWidgetProvider : AppWidgetProvider() {
         settingsManager: SettingsManager,
         timeline: NextCourseTimeline
     ): CourseRow {
-        val remainingWeeks = settingsManager.getTotalWeeks() - timeline.currentWeek
         return CourseRow(
             R.drawable.widget_bar_neutral,
             "今明没有课程",
-            if (remainingWeeks > 0) "本学期还剩 $remainingWeeks 周" else "本学期课程已结束",
+            SemesterWeek.remaining(timeline.currentWeek, settingsManager.getTotalWeeks()),
             null, null
         )
     }

@@ -209,9 +209,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
         settingsManager: SettingsManager,
         timeline: NextCourseTimeline
     ): CourseRowState {
-        val remainingWeeks = settingsManager.getTotalWeeks() - timeline.currentWeek
-        val rest = if (remainingWeeks > 0) "本学期还剩 $remainingWeeks 周"
-        else "本学期课程已结束"
+        val rest = SemesterWeek.remaining(timeline.currentWeek, settingsManager.getTotalWeeks())
         return CourseRowState(
             R.drawable.widget_bar_neutral, "今明没有课程", null, rest, null
         )
@@ -244,7 +242,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
     ) {
         views.setTextViewText(R.id.tv_next_label, "下一门课提醒")
         val dayName = "一二三四五六日"[todayDayOfWeek - 1]
-        views.setTextViewText(R.id.tv_next_week, "第${currentWeek}周 · ")
+        views.setTextViewText(R.id.tv_next_week, "${SemesterWeek.label(currentWeek)} · ")
         views.setTextViewText(R.id.tv_next_day, "周$dayName")
         renderRow(context, views, CURRENT_ROW_IDS, primaryRow)
         if (secondaryRow == null) {

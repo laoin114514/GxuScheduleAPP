@@ -576,6 +576,9 @@ object JwxtImportService {
                     }
                 }
 
+                // 课表和校历都已落库，再通知桌面，避免沿用旧学期周数。
+                CourseDataManager.getInstance(context).refreshCourses()
+
                 // 提示按「同名课程算一门」的口径报数，与总课表条目数一致
                 Course.distinctNameCount(courses)
             }

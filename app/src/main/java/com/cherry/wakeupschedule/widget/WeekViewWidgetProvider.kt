@@ -191,13 +191,10 @@ class WeekViewWidgetProvider : AppWidgetProvider() {
             else calendar.get(Calendar.DAY_OF_WEEK) - 1
             val currentWeek = CourseTimeUtils.getCurrentWeek(settingsManager)
 
-            views.setTextViewText(R.id.tv_week_number, "第${currentWeek}周")
+            views.setTextViewText(R.id.tv_week_number, SemesterWeek.label(currentWeek))
 
             // 当日高亮仅在本组件展示的就是"今天所在的那一周"时生效（学期未设置/假期外不强亮）
-            val semesterStart = settingsManager.getSemesterStartDate()
-            val rawWeek = if (semesterStart == 0L) 0
-            else (((System.currentTimeMillis() - semesterStart) / (1000 * 60 * 60 * 24)).toInt() / 7 + 1)
-            val highlightToday = rawWeek in 1..settingsManager.getTotalWeeks()
+            val highlightToday = settingsManager.getSemesterStartDate() > 0L && currentWeek > 0
 
             // 本周每天的课程，按开始节次排序；库里可能存在星期为 0 的异常数据（实践课），需过滤
             val dayCourses = Array(7) { mutableListOf<Course>() }
@@ -210,7 +207,7 @@ class WeekViewWidgetProvider : AppWidgetProvider() {
 
             val weakColor = context.getColor(R.color.widget_day_text_empty)
             val hasColor = context.getColor(R.color.widget_text_secondary)
-            val todayColor = context.getColor(R.color.widget_accent)
+            val todayColor = widgetAccent(context)
 
             for (day in 1..7) {
                 val courses = dayCourses[day - 1]
