@@ -117,6 +117,12 @@ class ToolsFragment : Fragment() {
         PageBackground.apply(view)
         entrancePlayed = savedInstanceState?.getBoolean(KEY_ENTRANCE_PLAYED) ?: false
 
+        // 升级时只清除已下线的工具收藏和使用记录，保留排序和折叠状态。
+        val prefs = preferences
+        if (prefs.contains("favorites") || prefs.contains("recent")) {
+            prefs.edit().remove("favorites").remove("recent").apply()
+        }
+
         binding.recyclerTools.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerTools.adapter = adapter
         refresh("")
@@ -213,7 +219,7 @@ class ToolsFragment : Fragment() {
     private var highlights = emptyList<ToolItem>()
     private var refreshNumber = 0
 
-    private fun ids(key: String) = preferences.getString(key, "").orEmpty().split(",").filter(String::isNotBlank)
+    private fun toolOrder() = preferences.getString("order", "").orEmpty().split(",").filter(String::isNotBlank)
 
     private fun loadHighlights() {
         val account = JwxtAuthManager.getBoundUsername()
@@ -250,20 +256,13 @@ class ToolsFragment : Fragment() {
     }
 
     private fun arrange(from: String, to: String) {
-        val order = ids("order").toMutableList()
+        if (from == to) return
+        val order = toolOrder().toMutableList()
         buildSections().first().items.map { it.id }.forEach { if (it !in order) order.add(it) }
-        val favorites = ids("favorites").toMutableList()
-        if (from == to) {
-            val removed = favorites.remove(from)
-            if (!removed) favorites.add(from)
-            AppToast.info(requireContext(), if (removed) "已取消收藏" else "已收藏")
-        } else {
-            val items = if (from in favorites && to in favorites) favorites else order
-            val index = items.indexOf(to)
-            if (index >= 0 && items.remove(from)) items.add(index.coerceAtMost(items.size), from)
-        }
-        preferences.edit().putString("order", order.joinToString(","))
-            .putString("favorites", favorites.joinToString(",")).apply()
+        val index = order.indexOf(to)
+        if (index < 0 || !order.remove(from)) return
+        order.add(index.coerceAtMost(order.size), from)
+        preferences.edit().putString("order", order.joinToString(",")).apply()
         refresh(binding.etToolsSearch.text.toString())
     }
 
@@ -274,8 +273,7 @@ class ToolsFragment : Fragment() {
         val feat = promoted.takeIf { q.isEmpty() || it.matches(q) }
         val expanded = preferences.getBoolean("expanded", false)
         val sections = buildSections()
-        val tools = sections.flatMap { it.items }.associateBy { it.id }
-        val order = ids("order")
+        val order = toolOrder()
         val secs = sections
             .map { section ->
                 section.copy(items = section.items.filter {
@@ -287,21 +285,9 @@ class ToolsFragment : Fragment() {
 
         val rows = mutableListOf<ToolsRow>()
         feat?.let { rows += ToolsRow.Featured(it) }
-        if (q.isEmpty()) {
-            if (highlights.isNotEmpty()) rows += ToolsRow.CardGrid(highlights)
-            val favorite = ids("favorites").mapNotNull(tools::get)
-            val recent = ids("recent").mapNotNull(tools::get).filter { it !in favorite && it.id != promoted.id }
-            if (favorite.isNotEmpty()) {
-                rows += ToolsRow.SectionTitle("我的收藏")
-                rows += ToolsRow.IconGrid(favorite)
-            }
-            if (recent.isNotEmpty()) {
-                rows += ToolsRow.SectionTitle("最近使用")
-                rows += ToolsRow.IconGrid(recent)
-            }
-        }
+        if (q.isEmpty() && highlights.isNotEmpty()) rows += ToolsRow.CardGrid(highlights)
         secs.forEach {
-            val hint = if (q.isEmpty() && it.title == sections.first().title) " · 长按松手收藏，拖动排序" else ""
+            val hint = if (q.isEmpty() && it.title == sections.first().title) " · 长按拖动排序" else ""
             rows += ToolsRow.SectionTitle(it.title + hint)
             when (it.style) {
                 ToolSection.Style.ICON_GRID -> rows += ToolsRow.IconGrid(it.items)

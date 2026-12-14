@@ -475,11 +475,6 @@ class ToolsAdapter(private val arrange: (String, String) -> Unit) : RecyclerView
     private fun handleClick(v: View, item: ToolItem) {
         val action = item.onClick
         if (action != null) {
-            if (item.id in setOf("grades", "exams", "classroom", "gpa", "level_exam", "export")) {
-                val prefs = v.context.getSharedPreferences("tools_layout", 0)
-                val used = prefs.getString("recent", "").orEmpty().split(",").filter { it.isNotBlank() }
-                prefs.edit().putString("recent", (listOf(item.id) + used).distinct().take(4).joinToString(",")).apply()
-            }
             action(v.context)
         } else {
             AppToast.info(v.context, v.context.getString(R.string.tools_coming_soon_toast))
