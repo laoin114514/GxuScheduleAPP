@@ -1,14 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  发现新版本弹窗（由 StyledDialog 的 fl_custom 槽位承载，标题走 builder）。
-
-  原来的问题：WebView 固定 350dp 高，可更新说明往往只有一两行，
-  弹窗里于是出现一大片空白；三个按钮是 8dp 内边距的裸 TextView（约 34dp 高），
-  标题还是左对齐 20sp，与全 App 其它弹窗（居中 18sp）不是一套。
-
-  现在：说明区高度由内容决定（最小 120dp / 最大 320dp，代码里按 WebView.contentHeight 量），
-  按钮统一 ≥48dp，「立即更新」用主色胶囊。
--->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -25,17 +15,11 @@
         android:textSize="@dimen/text_caption"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
-    <!-- 更新说明：高度在代码里按实际内容量（120–320dp 之间） -->
-    <FrameLayout
-        android:id="@+id/notes_container"
+    <WebView
+        android:id="@+id/webview_notes"
         android:layout_width="match_parent"
-        android:layout_height="160dp">
-
-        <WebView
-            android:id="@+id/webview_notes"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </FrameLayout>
+        android:layout_height="wrap_content"
+        android:scrollbars="none" />
 
     <TextView
         android:layout_width="match_parent"
