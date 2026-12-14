@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.screen.grade.PlanRow
 import androidx.lifecycle.repeatOnLifecycle
 import com.cherry.wakeupschedule.model.AppDatabase
 import com.cherry.wakeupschedule.ui.component.StyledDialog
@@ -159,6 +160,9 @@ class GpaActivity : BaseActivity() {
         val actions = findViewById<LinearLayout>(R.id.gpa_actions)
         actions.addView(createAppChip("目标绩点", false) { targets(GradeStats.summarize(allGrades)) })
         actions.addView(createAppChip("期末反推", false) { targets() })
+        actions.addView(createAppChip("本学期预测", false) { forecast() })
+        actions.addView(createAppChip("保存方案", false) { savePlan() })
+        actions.addView(createAppChip("对比与载入", false) { comparePlans() })
         buildModeChips()
         addSimRow(focus = false)
         renderSummary()
@@ -462,14 +466,19 @@ class GpaActivity : BaseActivity() {
     private fun valueHint(): String = if (simMode == SimMode.SCORE) "成绩" else "绩点"
 
     /** 新增一行假设课程；[focus] 为真时把光标放进学分输入框 */
-    private fun addSimRow(focus: Boolean) {
+    private fun addSimRow(focus: Boolean, entry: PlanRow? = null) {
         val row = LayoutInflater.from(this).inflate(R.layout.item_gpa_sim_row, simRows, false)
+        row.tag = entry
         row.findViewById<EditText>(R.id.et_value).hint = valueHint()
+        row.findViewById<EditText>(R.id.et_value).setText(entry?.value)
+        row.findViewById<EditText>(R.id.et_credits).setText(entry?.credit)
         listOf(R.id.et_credits, R.id.et_value).forEach { id ->
             row.findViewById<EditText>(id).addTextChangedListener { renderSimulation() }
         }
         row.findViewById<View>(R.id.btn_remove).setOnClickListener {
             if (simRows.childCount <= 1) {
+                row.tag = null
+                renumberSimRows()
                 // 只剩一行时「删除」= 清空输入，避免出现没有输入行的空卡
                 row.findViewById<EditText>(R.id.et_credits).text?.clear()
                 row.findViewById<EditText>(R.id.et_value).text?.clear()
@@ -493,43 +502,107 @@ class GpaActivity : BaseActivity() {
 
     private fun renumberSimRows() {
         for (i in 0 until simRows.childCount) {
-            simRows.getChildAt(i).findViewById<TextView>(R.id.tv_index).text = (i + 1).toString()
+            val row = simRows.getChildAt(i)
+            val entry = row.tag as? PlanRow
+            val label = row.findViewById<TextView>(R.id.tv_index)
+            label.text = entry?.course?.takeIf { it.isNotBlank() } ?: (i + 1).toString()
+            label.layoutParams.width = dp(if (entry?.course.isNullOrBlank()) 22 else 74)
         }
     }
 
-    /** 读取输入行，忽略未填写/非法的行 */
-    private fun readSimulatedCourses(): List<SimulatedCourse> {
-        val courses = mutableListOf<SimulatedCourse>()
-        for (i in 0 until simRows.childCount) {
-            val row = simRows.getChildAt(i)
-            val credits = GradeStats.parseNumber(
-                row.findViewById<EditText>(R.id.et_credits).text?.toString()
-            ) ?: continue
-            if (credits <= 0) continue
-            val raw = GradeStats.parseNumber(
-                row.findViewById<EditText>(R.id.et_value).text?.toString()
-            ) ?: continue
+    private val plans by lazy { getSharedPreferences("gpa_plans", MODE_PRIVATE) }
 
-            courses += when (simMode) {
-                SimMode.SCORE -> {
-                    val score = raw.coerceIn(0.0, 100.0)
-                    SimulatedCourse(
-                        credits = credits,
-                        gradePoint = GradeStats.estimateGradePoint(score),
-                        passed = score >= GradeStats.PASS_SCORE
-                    )
-                }
-                SimMode.GRADE_POINT -> {
-                    val point = raw.coerceIn(0.0, 5.0)
-                    SimulatedCourse(credits = credits, gradePoint = point, passed = point >= 1.0)
-                }
+    private fun rows(): List<PlanRow> = List(simRows.childCount) { i ->
+        val row = simRows.getChildAt(i)
+        val course = row.tag as? PlanRow
+        PlanRow(course?.semester ?: 0, course?.course.orEmpty(),
+            row.findViewById<EditText>(R.id.et_credits).text.toString(),
+            row.findViewById<EditText>(R.id.et_value).text.toString())
+    }
+
+    private fun readSimulatedCourses() = rows().mapNotNull { it.simulation(simMode == SimMode.SCORE, allGrades) }
+
+    private fun forecast() {
+        val term = SemesterManager.getCurrent() ?: return toast("请先选择课表学期")
+        lifecycleScope.launch {
+            val courses = AppDatabase.getInstance(this@GpaActivity).courseDao().getCoursesBySemesterId(term.id)
+                .distinctBy { listOf(it.courseCode, it.name, it.teachingClass, it.teacher, it.credits) }
+            val existing = rows()
+            val candidates = courses.filter { c ->
+                existing.none { it.semester == term.id && it.course == c.name } &&
+                    !PlanRow(term.id, c.name, "", "").released(allGrades)
             }
+            if (candidates.isEmpty()) {
+                toast("没有可添加的未出分课程。同名已出分记录已排除，补考或重修请单独确认后手动试算")
+                return@launch
+            }
+            StyledDialog.Builder(this@GpaActivity).title("${term.label} · 确认未出分课程")
+                .items(candidates.map { c ->
+                    listOf(c.name, c.teachingClass, c.teacher, c.credits.ifBlank { "请补学分" }).filter(String::isNotBlank).joinToString(" · ")
+                }) { index ->
+                    val c = candidates[index]
+                    val credits = GradeStats.parseNumber(c.credits)?.toString().orEmpty()
+                    if (existing.singleOrNull()?.let { it.course.isBlank() && it.credit.isBlank() && it.value.isBlank() } == true)
+                        simRows.removeAllViews()
+                    addSimRow(false, PlanRow(term.id, c.name, credits, ""))
+                }.show()
         }
-        return courses
+    }
+
+    private fun savePlan() {
+        val field = EditText(this).apply { hint = "保守、正常、理想或自定义名称" }
+        StyledDialog.Builder(this).title("保存方案 · 改名可另存副本").view(field)
+            .negativeButton("取消").positiveButton("保存", validate = { field.text.isNotBlank() }) {
+                val name = field.text.toString().trim()
+                val data = org.json.JSONArray().put(simMode.name)
+                rows().forEach { data.put(org.json.JSONArray().put(it.semester).put(it.course).put(it.credit).put(it.value)) }
+                fun save() {
+                    plans.edit().putString(name, data.toString()).apply()
+                    toast("方案已保存")
+                }
+                if (plans.contains(name)) StyledDialog.Builder(this).title("覆盖「$name」？")
+                    .negativeButton("取消").positiveButton("覆盖") { save() }.show()
+                else save()
+            }.show()
+    }
+
+    private fun comparePlans() {
+        val list = plans.all.keys.sorted().map { name ->
+            val data = org.json.JSONArray(plans.getString(name, "[]"))
+            val mode = SimMode.valueOf(data.getString(0))
+            val entries = (1 until data.length()).map {
+                val row = data.getJSONArray(it)
+                PlanRow(row.getLong(0), row.getString(1), row.getString(2), row.getString(3))
+            }
+            Triple(name, mode, entries)
+        }
+        if (list.isEmpty()) return toast("请先保存一个方案")
+        StyledDialog.Builder(this).title("方案对比 · 基于当前真实成绩").items(list.map { (name, mode, rows) ->
+            val sim = rows.mapNotNull { it.simulation(mode == SimMode.SCORE, allGrades) }
+            val summary = GradeStats.summarize(allGrades, sim)
+            "$name · 绩点 ${GradeStats.formatGpa(summary.averageGpa)} · 计入 ${sim.size}/${rows.size} 门"
+        }) { i ->
+            val (name, mode, entries) = list[i]
+            StyledDialog.Builder(this).title(name).message("载入将替换当前试算草稿，已发布成绩的关联课程将自动排除。")
+                .negativeButton("取消").neutralButton("删除方案") {
+                    StyledDialog.Builder(this).title("删除「$name」？").negativeButton("取消")
+                        .positiveButton("删除") { plans.edit().remove(name).apply() }.show()
+                }.positiveButton("载入副本") {
+                    simRows.removeAllViews()
+                    simMode = mode
+                    buildModeChips()
+                    entries.forEach { addSimRow(false, it) }
+                }.show()
+        }.show()
     }
 
     private fun renderSimulation() {
+        val released = rows().filter { it.released(allGrades) }
+        updateSimHint()
+        if (released.isNotEmpty()) simHint.append("\n已出分，已排除，请移除 " + released.joinToString("、") { it.course })
         val simulated = readSimulatedCourses()
+        val omitted = rows().count { it.value.isNotBlank() && !it.released(allGrades) && it.simulation(simMode == SimMode.SCORE, allGrades) == null }
+        if (omitted > 0) simHint.append("\n$omitted 门学分或预期值无效，未计入")
         val summary = GradeStats.summarize(allGrades, simulated)
         simGpaText.text = GradeStats.formatGpa(summary.averageGpa)
 

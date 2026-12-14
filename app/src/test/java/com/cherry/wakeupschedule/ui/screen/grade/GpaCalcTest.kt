@@ -211,4 +211,13 @@ class GpaCalcTest {
         assertEquals(3.0, summary.weightedCredits, 0.00001)
         assertEquals(4.0, summary.averageGpa!!, 0.00001)
     }
+
+    @Test fun forecastStopsWhenGradeArrives() {
+        val row = PlanRow(2L, "数学", "3", "85")
+        val grade = grade(name = "数学", semesterId = 2)
+        assertEquals(3.5, row.simulation(true, listOf(grade.copy(semesterId = 1)))!!.gradePoint, 0.0001)
+        assertNull(row.simulation(true, listOf(grade)))
+        assertNull(row.simulation(false, emptyList()))
+        assertEquals(3.5, row.simulation(true, listOf(grade.copy(scoreVoided = "是")))!!.gradePoint, 0.0001)
+    }
 }
