@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
  * 这样左右滑周时日期栏与课表天然 1:1 跟手，不需要任何滚动同步代码。
  */
 class WeekPagerAdapter(
-    private val totalWeeks: Int,
+    totalWeeks: Int,
     initialCellHeightDp: Int,
     var onImport: (() -> Unit)? = null
 ) : RecyclerView.Adapter<WeekPagerAdapter.WeekViewHolder>() {
@@ -90,7 +90,17 @@ class WeekPagerAdapter(
      *
      * 结构：外层 = 卡片（组），内层 = 该格重叠的课程（已按优先级排序，第 0 个即主课程）。
      */
-    private val weekGroupsCache = arrayOfNulls<List<List<Course>>>(totalWeeks)
+    private var weekGroupsCache = arrayOfNulls<List<List<Course>>>(totalWeeks)
+    private val totalWeeks get() = weekGroupsCache.size
+
+    /** 切学期和刷新都可能改变周数，页数与分组缓存始终使用同一长度。 */
+    fun updateTotalWeeks(weeks: Int) {
+        if (weeks == totalWeeks) return
+        require(weeks > 0)
+        weekGroupsCache = arrayOfNulls(weeks)
+        entrancePosition = null
+        notifyDataSetChanged()
+    }
 
     /** 学期开始日期（epoch ms；0 = 未设置 → 日期栏保留占位文案） */
     private var semesterStartDate: Long = 0L

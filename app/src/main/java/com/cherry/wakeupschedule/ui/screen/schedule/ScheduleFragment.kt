@@ -273,8 +273,7 @@ class ScheduleFragment : Fragment() {
             view?.post { ScheduleAppearanceSheet.show(this) }
         }
         // 从设置页回来时学期开始日期/当前周可能变了，日期栏也要跟上
-        syncWeekContextToAdapter()
-        updateWeekJumpButton()
+        syncSemesterWeeks()
     }
 
     /**
@@ -455,6 +454,15 @@ class ScheduleFragment : Fragment() {
 
     private fun openImport() {
         startActivity(Intent(requireContext(), BindJwxtActivity::class.java))
+    }
+
+    private fun syncSemesterWeeks(requestedWeek: Int = getDisplayWeek()) {
+        val weeks = settingsManager.getTotalWeeks()
+        val week = requestedWeek.coerceIn(1, weeks)
+        adapter.updateTotalWeeks(weeks)
+        setDisplayWeek(week)
+        if (viewPager.currentItem != week - 1) setCurrentPageInstant(week - 1)
+        updateDateTimeHeader()
     }
 
     private fun setupViewPager() {
@@ -899,9 +907,10 @@ class ScheduleFragment : Fragment() {
                 if (!isAdded || view == null) return@withContext
                 result.onSuccess { count ->
                     courseViewModel.currentWeek = calculateCurrentWeek()
+                    syncSemesterWeeks()
                     // B2：数据快照变了 → 当前页课程格子重播一次错峰入场
                     applyScheduleCourses(CourseDataManager.getInstance(ctx).getAllCourses())
-                    if (isOverview) refreshOverview() else updateDateTimeHeader()
+                    if (isOverview) refreshOverview()
                     // 成功：遮罩换成"成功导入 N 门课程"卡片，替代全局 toast
                     showLoadSuccess(count)
                 }.onFailure { e ->
@@ -1272,9 +1281,7 @@ class ScheduleFragment : Fragment() {
 
                     // 调到第一周
                     courseViewModel.currentWeek = calculateCurrentWeek()
-                    setDisplayWeek(1)
-                    setCurrentPageInstant(0)
-                    updateDateTimeHeader()
+                    syncSemesterWeeks(1)
 
                     // 该学期日期信息为空 → 需要从教务拉取课表，进入 loading
                     val needsFetch = sem.startDate == 0L || sem.totalWeeks == 0
@@ -1292,23 +1299,10 @@ class ScheduleFragment : Fragment() {
                             withContext(Dispatchers.Main) {
                                 if (!isAdded || view == null) return@withContext
                                 result.onSuccess { count ->
-                                    // 更新 ViewPager 总页数
-                                    appliedCellHeightDp = settingsManager.getCourseCellHeight()
-                                    appliedShowClassroom = settingsManager.isShowClassroom()
-                                    appliedShowTeacher = settingsManager.isShowTeacher()
-                                    appliedBorderColor = settingsManager.getCellBorderColor()
-                                    appliedBorderFollowCourse = settingsManager.isBorderFollowCourse()
-                                    adapter = WeekPagerAdapter(settingsManager.getTotalWeeks(), appliedCellHeightDp)
-                                    adapter.setContentVisibility(appliedShowClassroom, appliedShowTeacher)
-                                    adapter.setBorderColor(appliedBorderColor)
-                                    adapter.setBorderFollowCourse(appliedBorderFollowCourse)
-                                    // 刚导入完才有学期开始日期，日期栏要按新日期渲染
-                                    syncWeekContextToAdapter()
-                                    viewPager.adapter = adapter
-                                    val importedCourses = CourseDataManager.getInstance(ctx).getAllCourses()
-                                    adapter.updateData(importedCourses)
-                                    lastEntranceCourses = importedCourses
-                                    // B2 切学期入场：loading 遮罩期间先不播，等成功卡片收起后再播（见 showLoadSuccess）
+                                    courseViewModel.currentWeek = calculateCurrentWeek()
+                                    syncSemesterWeeks(1)
+                                    applyScheduleCourses(CourseDataManager.getInstance(ctx).getAllCourses())
+                                    if (isOverview) refreshOverview()
                                     refreshWeekSlider()
                                     // 成功：色块转圈消失、新填充学期出现风景；遮罩短暂展示成功卡片
                                     showLoadSuccess(count)
@@ -1319,9 +1313,7 @@ class ScheduleFragment : Fragment() {
                                         settingsManager.setCurrentSemesterIndex(prevIndex)
                                         CourseDataManager.getInstance(ctx).switchSemester(prevSemesterId)
                                         courseViewModel.currentWeek = calculateCurrentWeek()
-                                        setDisplayWeek(prevWeek)
-                                        setCurrentPageInstant(prevWeek - 1)
-                                        updateDateTimeHeader()
+                                        syncSemesterWeeks(prevWeek)
                                         refreshWeekSlider()
                                         refreshMenuSubtitle()
                                     }
@@ -1345,7 +1337,7 @@ class ScheduleFragment : Fragment() {
         refreshSemesterItems()
 
         // 注册色块刷新回调：全局 loading 状态切换时（如刷新按钮触发）同步菜单色块
-        menuSemesterRefresher = { refreshSemesterItems() }
+        menuSemesterRefresher = { refreshSemesterItems(); refreshWeekSlider() }
 
         // ── 外观：折叠分组（标题行常驻，点开才展开控件；展开状态记忆在设置里） ──
         val rowAppearanceHeader = sheetView.findViewById<View>(R.id.row_appearance_header)

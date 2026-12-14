@@ -30,6 +30,23 @@ import java.util.Calendar
 @RunWith(AndroidJUnit4::class)
 class SchedulePresentationTest {
     @Test
+    fun semesterSwitchResizesWeekPagerInBothDirections() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val adapter = WeekPagerAdapter(20, 68)
+                val pager = androidx.viewpager2.widget.ViewPager2(activity)
+                pager.adapter = adapter
+                for (weeks in listOf(20, 19, 20, 19)) {
+                    adapter.updateTotalWeeks(weeks)
+                    pager.setCurrentItem(20, false)
+                    assertEquals(weeks, adapter.itemCount)
+                    assertEquals(weeks - 1, pager.currentItem)
+                }
+            }
+        }
+    }
+
+    @Test
     fun detailLabelContrastAcrossAllThemes() {
         for (palette in M3ColorPalette.LIGHT_PALETTES + M3ColorPalette.DARK_PALETTES) {
             for (color in ThemeManager.getCourseColors()) {
