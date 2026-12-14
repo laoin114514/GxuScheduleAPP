@@ -103,6 +103,9 @@ internal object GradeDetails {
             return key(account, current) == key && fingerprint(current) == fingerprint
         }
 
+        suspend fun outdated(): GradeDetailEntity? =
+            db.gradeDao().detail(key)?.takeIf { sameAccount() && it.fingerprint != fingerprint }
+
         suspend fun cached(): GradeDetailEntity? {
             if (!sameAccount()) return null
             val row = memory.get(key) ?: db.gradeDao().detail(key) ?: return null

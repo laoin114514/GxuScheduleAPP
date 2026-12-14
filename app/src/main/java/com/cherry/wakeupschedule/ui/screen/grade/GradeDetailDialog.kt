@@ -88,6 +88,14 @@ class GradeDetailDialog private constructor(
         }
     }
 
+    fun previous(text: String, open: (() -> Unit)?) {
+        findViewById<TextView>(R.id.btn_detail_previous).apply {
+            visibility = if (open == null) View.GONE else View.VISIBLE
+            this.text = text
+            setOnClickListener { open?.invoke() }
+        }
+    }
+
     fun bind(detail: GradeDetail? = null) {
         if (!isShowing) return
         content.visibility = View.VISIBLE

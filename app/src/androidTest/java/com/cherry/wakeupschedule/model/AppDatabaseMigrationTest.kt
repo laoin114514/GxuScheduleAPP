@@ -58,6 +58,22 @@ class AppDatabaseMigrationTest {
     )
 
     @Test
+    fun migration19To20_preservesBaseline() {
+        val name = "grade_sync_upgrade"
+        helper.createDatabase(name, 19).use { db ->
+            db.execSQL("INSERT INTO semesters VALUES (42,1,'大二下','2025-2026','第二学期','12','2024',3,0,20)")
+            db.execSQL("INSERT INTO grades VALUES (1,42,'示例课','A','S','92','92','4.2','16.8','4','','','','','','','','2025','12','','',100)")
+        }
+        helper.runMigrationsAndValidate(name, 20, true, migration(19, 20)).use { db ->
+            db.query("SELECT syncedAt, unread_change FROM grade_sync JOIN grades ON semester_id=semesterId").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(100L, it.getLong(0))
+                assertEquals("", it.getString(1))
+            }
+        }
+    }
+
+    @Test
     fun migration18To19_keepsSemesterAndCascadesDetails() {
         val name = "grade_detail_upgrade"
         helper.createDatabase(name, 18).use { db ->

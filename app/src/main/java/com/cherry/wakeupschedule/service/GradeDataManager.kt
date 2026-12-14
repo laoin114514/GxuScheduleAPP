@@ -36,12 +36,20 @@ class GradeDataManager private constructor(context: Context) {
     suspend fun loadAllGrades(): List<GradeEntity> =
         withContext(Dispatchers.IO) { dao.getAllGrades() }
 
-    /** 覆盖写入指定学期的成绩（删旧 + 插新，同一事务内完成） */
-    suspend fun replaceGradesForSemester(grades: List<GradeEntity>, semesterId: Long) {
-        withContext(Dispatchers.IO) {
-            db.withTransaction {
-                dao.deleteGradesBySemesterId(semesterId)
-                if (grades.isNotEmpty()) dao.insertGrades(grades)
+    suspend fun syncs() = dao.syncs()
+    suspend fun markRead(grade: GradeEntity) = dao.markRead(grade.id, grade.updatedAt)
+
+    suspend fun saveSnapshot(terms: Map<Long, List<GradeEntity>>, account: String, started: Long) {
+        db.withTransaction {
+            check(account.isNotBlank() && JwxtAuthManager.getBoundUsername() == account) { "账号已切换" }
+            val baseline = dao.syncs().associateBy { it.semesterId }
+            for ((id, incoming) in terms) {
+                val previous = baseline[id]
+                check(previous == null || previous.syncedAt <= started) { "已收到更新的成绩，请重试" }
+                val merged = GradeChanges.merge(dao.getGradesBySemesterId(id), incoming, previous != null)
+                dao.deleteGradesBySemesterId(id)
+                if (merged.isNotEmpty()) dao.insertGrades(merged)
+                dao.saveSync(com.cherry.wakeupschedule.model.GradeSync(id, System.currentTimeMillis()))
             }
         }
     }
@@ -55,6 +63,7 @@ class GradeDataManager private constructor(context: Context) {
     suspend fun clearAll() {
         GradeDetails.clear()
         db.withTransaction {
+            dao.clearSyncs()
             dao.clearDetails()
             dao.deleteAllGrades()
         }

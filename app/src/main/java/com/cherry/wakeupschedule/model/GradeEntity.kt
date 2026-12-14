@@ -109,5 +109,13 @@ data class GradeEntity(
 
     /** 本地写入时间戳（毫秒） */
     @ColumnInfo(name = "updated_at")
-    val updatedAt: Long = 0
+    val updatedAt: Long = 0,
+    @ColumnInfo(name = "unread_change", defaultValue = "''")
+    val change: String = ""
 )
+
+@Entity(tableName = "grade_sync", foreignKeys = [
+    ForeignKey(entity = SemesterEntity::class, parentColumns = ["id"],
+        childColumns = ["semesterId"], onDelete = ForeignKey.CASCADE)
+])
+data class GradeSync(@PrimaryKey val semesterId: Long, val syncedAt: Long)

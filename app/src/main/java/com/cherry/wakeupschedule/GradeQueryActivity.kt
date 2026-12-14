@@ -67,6 +67,7 @@ class GradeQueryActivity : BaseActivity() {
     private var exam = ExamFilter.ALL
     private var order = GradeOrder.SCORE
     private var generation = 0L
+    private var lastSyncTime: Long? = null
     private var querying = false
     private var sortDescending = true
 
@@ -244,7 +245,9 @@ class GradeQueryActivity : BaseActivity() {
     private suspend fun renderGrades(revealAfterFade: Boolean = false) {
         val request = ++generation
         val data = if (allTerms) gradeDataManager.loadAllGrades() else gradeDataManager.loadGrades()
+        val times = gradeDataManager.syncs()
         if (request != generation) return
+        lastSyncTime = times.filter { allTerms || it.semesterId == gradeDataManager.selectedSemesterId }.maxOfOrNull { it.syncedAt }
         semesterGrades = data
         display(revealAfterFade)
     }
@@ -257,13 +260,15 @@ class GradeQueryActivity : BaseActivity() {
         val filtered = GradeStats.search(semesterGrades, query, currentFilter, exam)
         val visible = if (hidden) filtered.sortedBy { it.courseName } else GradeStats.sort(filtered, sortDescending, order)
         val scope = if (allTerms) "全部已缓存学期" else currentSemester()?.label.orEmpty()
-        val sync = semesterGrades.maxOfOrNull { it.updatedAt }?.takeIf { it > 0 }
+        val sync = lastSyncTime?.takeIf { it > 0 }
             ?.let { android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", it) } ?: "—"
         val passed = semesterGrades.count(GradeStats::isPassed)
         val rate = if (summary.courseCount == 0) "—" else "${passed * 100 / summary.courseCount}%"
         findViewById<TextView>(R.id.grade_scope).text = buildString {
             append("$scope · 显示 ${visible.size}/${semesterGrades.size} 门")
             if (!hidden) append(" · 全量加权 ${GradeStats.formatGpa(summary.weightedAverageScore)} · 通过率 $rate")
+            val changes = semesterGrades.count { it.change.isNotBlank() }
+            if (!hidden && changes > 0) append(" · $changes 条未读")
             append("\n最近同步 $sync")
         }
         btnQuery.isEnabled = !allTerms && !querying
@@ -279,7 +284,7 @@ class GradeQueryActivity : BaseActivity() {
         when {
             semesterGrades.isEmpty() && allTerms -> showStatus("还没有缓存成绩，请选择学期查询", loading = false)
             semesterGrades.isEmpty() -> showStatus(
-                "该学期还没有成绩，点「查询」从教务获取",
+                if (lastSyncTime != null) "上次查询暂无成绩" else "还未同步，点「查询」从教务获取",
                 loading = false,
                 iconRes = R.drawable.ic_mtrl_assignment,
                 actionText = if (JwxtAuthManager.isBound()) "立即查询" else "去绑定教务",
@@ -525,6 +530,10 @@ class GradeQueryActivity : BaseActivity() {
     }
 
     private fun showDetail(grade: GradeEntity) {
+        if (grade.change.isNotBlank()) lifecycleScope.launch {
+            gradeDataManager.markRead(grade)
+            if (!querying) renderGrades()
+        }
         val dialog = GradeDetailDialog.show(this, grade)
         dialog.bind()
         val record = GradeDetails.Record(this, grade)
@@ -540,10 +549,25 @@ class GradeQueryActivity : BaseActivity() {
                     if (!dialog.isShowing) return@launch
                     val cached = record.cached()
                     val detail = cached?.let { runCatching { GradeDetails.decode(it.payload) }.getOrNull() }
+                    if (cached == null) record.outdated()?.let { old ->
+                        val previous = runCatching { GradeDetails.decode(old.payload) }.getOrNull() ?: return@let
+                        if (!dialog.isShowing || !record.sameAccount()) return@launch
+                        val time = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", old.fetchedAt)
+                        dialog.previous("成绩已变化 · 查看 $time 旧分项") {
+                            if (record.sameAccount()) {
+                                val lines = listOfNotNull(previous.totalScore?.let { "旧总评 $it" },
+                                    previous.usualScore?.let { "平时 $it" }, previous.finalScore?.let { "期末 $it" }) +
+                                    previous.rows.map { "${it.label} ${it.value}" }
+                                StyledDialog.Builder(this@GradeQueryActivity).title("旧记录 · 待核实")
+                                    .message((listOf(time.toString()) + lines.distinct()).joinToString("\n"))
+                                    .positiveButton("关闭") {}.show()
+                            }
+                        }
+                    }
                     val now = System.currentTimeMillis()
                     val historical = historical(grade.semesterId, now)
                     fun stamp(time: Long) = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", time).toString()
-                    if (detail != null && cached != null && record.sameAccount()) {
+                    if (detail != null && record.sameAccount()) {
                         dialog.bind(detail)
                         lastSync = "已缓存 · " + stamp(cached.fetchedAt)
                         if (!force && GradeDetails.fresh(cached, detail, historical, now)) {
@@ -555,6 +579,7 @@ class GradeQueryActivity : BaseActivity() {
                     dialog.status("正在更新分项成绩…", busy = true)
                     val result = record.refresh()
                     if (!dialog.isShowing || !record.sameAccount()) return@launch
+                    dialog.previous("", null)
                     dialog.bind(GradeDetails.decode(result.payload))
                     lastSync = "已同步 · " + stamp(result.fetchedAt)
                     dialog.status(lastSync) { load(true) }

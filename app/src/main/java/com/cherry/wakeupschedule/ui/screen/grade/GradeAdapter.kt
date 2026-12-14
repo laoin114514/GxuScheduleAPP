@@ -63,7 +63,7 @@ class GradeAdapter(
             val outlineColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOutlineVariant)
             val primaryColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorPrimary)
 
-            courseName.text = grade.courseName
+            courseName.text = if (hidden || grade.change.isEmpty()) grade.courseName else "【${grade.change}】${grade.courseName}"
             creditBadge.text = GradeStats.formatCreditBadge(grade)
             category.text = listOf(labels[grade.semesterId].orEmpty(), grade.examNature, GradeStats.categoryLabel(grade),
                 grade.teacherName).filter { it.isNotBlank() }.joinToString(" · ")

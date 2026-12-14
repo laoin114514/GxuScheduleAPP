@@ -25,7 +25,7 @@ data class AllGradesImportResult(
  * 成绩导入：从教务系统拉取指定学期的成绩并覆盖写入本地数据库。
  *
  * 与 [JwxtImportService] 的课表导入同构，区别是成绩按学期整体替换
- * （见 [GradeDataManager.replaceGradesForSemester]），且不修改学期日期。
+ * （见 [GradeDataManager.saveSnapshot]），且不修改学期日期。
  */
 object GradeImportService {
 
@@ -49,10 +49,12 @@ object GradeImportService {
         // 学年/学期直接用实体字段，避免解析展示文案的字符串
         val year = semester.academicYear.substringBefore("-")
         val termCode = semester.termCode
-        val term = Term.fromCode(termCode) ?: Term.SPRING
+        val term = Term.fromCode(termCode) ?: return Result.failure(IllegalStateException("无法识别学期"))
 
+        val account = JwxtAuthManager.getBoundUsername()
+        val started = System.currentTimeMillis()
         val result = JwxtAuthManager.doWithAuth { client ->
-            client.grades().term(year, term, PageQuery(1, PAGE_SIZE)).items
+            readPages { client.grades().term(year, term, PageQuery(it, PAGE_SIZE)) }
         }
 
         // 与课表导入同款兜底：result.map 在 doWithAuth 的 try/catch 之外，
@@ -60,9 +62,12 @@ object GradeImportService {
         return try {
             result.map { entries ->
                 val now = System.currentTimeMillis()
+                check(entries.all { matchesSemester(semester.academicYear, termCode, it.schoolYear, it.term) }) {
+                    "成绩学期不匹配，已保留原数据"
+                }
                 val grades = entries.map { it.toEntity(semester.id, now) }
                 GradeDataManager.getInstance(context)
-                    .replaceGradesForSemester(grades, semester.id)
+                    .saveSnapshot(mapOf(semester.id to grades), account, started)
                 grades.size
             }
         } catch (t: Throwable) {
@@ -87,19 +92,10 @@ object GradeImportService {
             return Result.failure(IllegalStateException("没有可用学期，请先绑定教务账号"))
         }
 
+        val account = JwxtAuthManager.getBoundUsername()
+        val started = System.currentTimeMillis()
         val result = JwxtAuthManager.doWithAuth { client ->
-            val all = mutableListOf<GradeEntry>()
-            var page = 1
-            while (page <= MAX_PAGES) {
-                val paged = client.grades().all(PageQuery(page, PAGE_SIZE))
-                all += paged.items
-                if (paged.items.isEmpty()) break
-                // totalPage 异常（0/1 页）或已到最后一页：停止翻页
-                if (paged.totalPage in 1..page) break
-                if (paged.items.size < PAGE_SIZE) break
-                page++
-            }
-            all
+            readPages { client.grades().all(PageQuery(it, PAGE_SIZE)) }
         }
 
         // 与逐学期导入同款兜底：result.map 在 doWithAuth 的 try/catch 之外，
@@ -110,7 +106,7 @@ object GradeImportService {
                 val bySemester = LinkedHashMap<Long, MutableList<GradeEntry>>()
                 var unmatched = 0
                 entries.forEach { entry ->
-                    val semester = semesters.firstOrNull {
+                    val semester = semesters.singleOrNull {
                         matchesSemester(it.academicYear, it.termCode, entry.schoolYear, entry.term)
                     }
                     if (semester == null) {
@@ -120,12 +116,9 @@ object GradeImportService {
                     }
                 }
                 val now = System.currentTimeMillis()
-                bySemester.forEach { (semesterId, list) ->
-                    manager.replaceGradesForSemester(
-                        list.map { it.toEntity(semesterId, now) },
-                        semesterId
-                    )
-                }
+                manager.saveSnapshot(bySemester.mapValues { (id, list) ->
+                    list.map { it.toEntity(id, now) }
+                }, account, started)
                 AllGradesImportResult(
                     totalCount = entries.size,
                     semesterCount = bySemester.size,
@@ -136,6 +129,27 @@ object GradeImportService {
             Log.e(TAG, "保存全量成绩失败（已兜底，不闪退）", t)
             Result.failure(t)
         }
+    }
+
+    internal fun readPages(fetch: (Int) -> com.gxu.jwxt.model.PagedResult<GradeEntry>): List<GradeEntry> {
+        val all = mutableListOf<GradeEntry>()
+        var expected: Pair<Int, Int>? = null
+        for (page in 1..MAX_PAGES) {
+            val result = fetch(page)
+            val pages = result.totalPage
+            val metadata = pages to result.totalResult
+            check(pages in 0..MAX_PAGES && (expected == null || expected == metadata) &&
+                (result.currentPage == 0 || result.currentPage == page) &&
+                (pages > 0 || result.items.size < PAGE_SIZE) &&
+                (pages <= 1 || result.items.isNotEmpty())) { "成绩分页不完整，已保留原数据" }
+            expected = metadata
+            all += result.items
+            if (page >= pages) {
+                check(result.totalResult == 0 || all.size == result.totalResult) { "成绩条数不一致，已保留原数据" }
+                break
+            }
+        }
+        return all
     }
 
     private fun GradeEntry.toEntity(semesterId: Long, now: Long) = GradeEntity(

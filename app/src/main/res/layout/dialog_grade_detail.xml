@@ -64,6 +64,16 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
         <TextView
+            android:id="@+id/btn_detail_previous"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center"
+            android:background="?attr/selectableItemBackground"
+            android:text="查看上次分项"
+            android:textColor="?attr/colorPrimary"
+            android:visibility="gone" />
+        <TextView
             android:id="@+id/btn_detail_refresh"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
