@@ -19,6 +19,7 @@ class GradeDetailsTest {
     @Test fun identityAndInvalidation() {
         val key = GradeDetails.key("first", grade)
         assertEquals(key, GradeDetails.key("first", grade.copy(id = 72, updatedAt = 99)))
+        assertEquals(key, GradeDetails.key("first", grade.copy(studentId = "rotated-token")))
         assertNotEquals(key, GradeDetails.key("second", grade))
         assertNotEquals(key, GradeDetails.key("first", grade.copy(examNature = "补考")))
         assertNotEquals(key, GradeDetails.key("first", grade.copy(semesterId = 5)))

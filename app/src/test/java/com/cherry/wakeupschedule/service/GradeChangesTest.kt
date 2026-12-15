@@ -24,4 +24,12 @@ class GradeChangesTest {
     fun partialResponse() {
         GradeChanges.merge(listOf(a,b), listOf(a), true)
     }
+
+    @Test fun studentIdChangesEverySyncIsNotIdentity() {
+        val old = listOf(a.copy(studentId = "old-token"))
+        val incoming = listOf(a.copy(studentId = "new-token"))
+        assertEquals(listOf(""), GradeChanges.merge(old, incoming, true).map { it.change })
+        val added = GradeChanges.merge(old, incoming + b.copy(studentId = "new-token"), true)
+        assertEquals(listOf("", "新增"), added.map { it.change })
+    }
 }

@@ -29,8 +29,10 @@ internal object GradeDetails {
             .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
     }
 
-    fun key(account: String, g: GradeEntity) = digest(account, g.semesterId.toString(),
-        g.studentId, g.classId, g.schoolYear, g.term, g.courseName, g.examNature, g.courseMark)
+    // 与成绩变更检测共用同一套稳定身份：不含每次同步都会变的 studentId（xh_id），
+    // 否则重新同步后旧分项缓存全部失联。
+    fun key(account: String, g: GradeEntity) =
+        digest(account, *GradeChanges.identity(g).toTypedArray())
 
     fun fingerprint(g: GradeEntity) = digest("1", g.score, g.percentageScore, g.gradePoint,
         g.creditGradePoint, g.credits, g.scoreVoided, g.publishedAt)

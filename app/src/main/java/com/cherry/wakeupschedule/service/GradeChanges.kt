@@ -2,9 +2,15 @@ package com.cherry.wakeupschedule.service
 
 import com.cherry.wakeupschedule.model.GradeEntity
 
-/** 不从缺失记录推断删除。重复教学班按完全相同的成绩优先匹配，不猜测改分。 */
+/**
+ * 不从缺失记录推断删除。重复教学班按完全相同的成绩优先匹配，不猜测改分。
+ *
+ * 记录身份不使用 [GradeEntity.studentId]（xh_id）：教务在列表里给的是逐行加密串，
+ * 每次请求都会变（同一学生的多门课也各不相同），只用于查详情接口的参数，
+ * 不能当作跨次同步的稳定标识。
+ */
 internal object GradeChanges {
-    private fun identity(g: GradeEntity) = listOf(g.semesterId.toString(), g.studentId,
+    internal fun identity(g: GradeEntity) = listOf(g.semesterId.toString(),
         g.classId, g.schoolYear, g.term, g.courseName, g.examNature, g.courseMark)
 
     private fun values(g: GradeEntity) = listOf(g.score, g.percentageScore, g.gradePoint,
