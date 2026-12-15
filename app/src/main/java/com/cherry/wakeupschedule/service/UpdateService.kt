@@ -370,12 +370,7 @@ class UpdateService(private val context: Context) {
 
         val dialog = StyledDialog.Builder(activity)
             .title("发现新版本")
-            .view(object : android.widget.ScrollView(activity) {
-                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    val maxHeight = (resources.configuration.screenHeightDp * density * 0.62f).toInt()
-                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST))
-                }
-            }.apply { addView(dialogView) })
+            .view(dialogView)
             .show()
 
         btnUpdateNow.setOnClickListener {

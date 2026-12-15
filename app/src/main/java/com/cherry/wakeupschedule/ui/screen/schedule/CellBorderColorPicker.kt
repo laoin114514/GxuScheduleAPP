@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import com.cherry.wakeupschedule.ui.component.useDialogKeyboard
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -79,6 +80,7 @@ object CellBorderColorPicker {
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(28))
         }
         val etHex = EditText(context).apply {
+            useDialogKeyboard()
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 .apply { marginStart = dp(12) }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)

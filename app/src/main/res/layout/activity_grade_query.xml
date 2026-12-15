@@ -192,6 +192,7 @@
                 android:textSize="@dimen/text_caption" />
 
             <EditText
+                android:autoHandwritingEnabled="false"
                 android:id="@+id/grade_search"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

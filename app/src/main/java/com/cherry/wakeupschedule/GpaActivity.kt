@@ -10,6 +10,7 @@ import com.cherry.wakeupschedule.ui.screen.grade.AcademicAnalysis
 import com.cherry.wakeupschedule.ui.screen.grade.PlanRow
 import androidx.lifecycle.repeatOnLifecycle
 import com.cherry.wakeupschedule.model.AppDatabase
+import com.cherry.wakeupschedule.ui.component.DialogDetails
 import com.cherry.wakeupschedule.ui.component.StyledDialog
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -219,21 +220,22 @@ class GpaActivity : BaseActivity() {
     private fun ledger(scope: String, grades: List<GradeEntity>) {
         val summary = GradeStats.summarize(grades)
         val cumulative = GradeStats.summarize(allGrades)
-        val lines = buildString {
-            appendLine("已获 ${GradeStats.formatCredits(summary.totalCredits)} 学分")
-            appendLine("绩点计入 ${GradeStats.formatCredits(summary.gpaCredits)} 学分 · 加权计入 ${GradeStats.formatCredits(summary.weightedCredits)} 学分")
-            if (summary.gpaCredits > 0) appendLine("学分绩点合计 ${summary.points} ÷ ${summary.gpaCredits} = ${GradeStats.formatGpa(summary.averageGpa)}")
-            else appendLine("暂无可计算数据")
-            appendLine("保留教务各次修读记录，未自行去重。")
+        val details = DialogDetails(this).apply {
+            section("统计范围", "已获学分" to GradeStats.formatCredits(summary.totalCredits),
+                "绩点计入学分" to GradeStats.formatCredits(summary.gpaCredits),
+                "加权计入学分" to GradeStats.formatCredits(summary.weightedCredits))
+            if (summary.gpaCredits > 0) row("平均绩点", "${summary.points} ÷ ${summary.gpaCredits} = ${GradeStats.formatGpa(summary.averageGpa)}")
+            else paragraph("暂无可计算数据")
+            paragraph("保留教务各次修读记录，未自行去重。")
             for (g in grades) {
                 val term = semesters.find { it.id == g.semesterId }?.label.orEmpty()
-                appendLine("\n$term · ${g.courseName} ${g.examNature}")
-                appendLine("${GradeStats.formatCreditBadge(g)} · 绩点 ${g.gradePoint.ifBlank { "—" }} · 学分绩点 ${g.creditGradePoint.ifBlank { "—" }}")
-                appendLine("总评 ${g.score.ifBlank { g.percentageScore }.ifBlank { "—" }}")
-                appendLine(AcademicAnalysis.contribution(g, cumulative))
+                heading(g.courseName)
+                paragraph(listOf(term, g.examNature, GradeStats.formatCreditBadge(g)).filter(String::isNotBlank).joinToString(" · "))
+                paragraph("总评 ${g.score.ifBlank { g.percentageScore }.ifBlank { "—" }} · 绩点 ${g.gradePoint.ifBlank { "—" }} · 学分绩点 ${g.creditGradePoint.ifBlank { "—" }}")
+                paragraph(AcademicAnalysis.contribution(g, cumulative))
             }
         }
-        StyledDialog.Builder(this).title("$scope · 计算明细").view(detailText(lines)).positiveButton("关闭") {}.show()
+        StyledDialog.Builder(this).title("$scope · 计算明细").view(details).positiveButton("关闭").show()
     }
 
     // ── 计算（一次拉全量成绩，按学期分组入库） ──────────────

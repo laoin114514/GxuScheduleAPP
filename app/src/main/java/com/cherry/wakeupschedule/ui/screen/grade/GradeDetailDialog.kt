@@ -2,22 +2,19 @@ package com.cherry.wakeupschedule.ui.screen.grade
 
 import android.app.Dialog
 import com.cherry.wakeupschedule.targets
+import com.cherry.wakeupschedule.ui.component.DialogDetails
+import com.cherry.wakeupschedule.ui.component.StyledDialog
 import android.content.Context
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.model.GradeEntity
 import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
-import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.gxu.jwxt.model.GradeDetail
 
@@ -36,9 +33,10 @@ class GradeDetailDialog private constructor(
 ) : Dialog(context, R.style.RoundedDialog) {
 
     private val primaryColor: Int by lazy { ThemeManager.currentPalette(context).primary }
-    private val density = context.resources.displayMetrics.density
+    private var latest: GradeDetail? = null
+    private var expanded = false
 
-    private lateinit var content: LinearLayout
+    private lateinit var content: DialogDetails
     private lateinit var loading: CircularProgressIndicator
     private lateinit var message: TextView
 
@@ -52,8 +50,8 @@ class GradeDetailDialog private constructor(
 
         window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
-            val width = (context.resources.displayMetrics.widthPixels * 0.86).toInt()
-            setLayout(minOf(width, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT)
+            val width = context.resources.displayMetrics.widthPixels - dp(32)
+            setLayout(minOf(width, dp(400)), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         findViewById<TextView>(R.id.tv_title).text = grade.courseName
@@ -101,129 +99,45 @@ class GradeDetailDialog private constructor(
         if (!isShowing) return
         content.visibility = View.VISIBLE
         content.removeAllViews()
-        findViewById<View>(R.id.btn_grade_target).setOnClickListener { context.targets(detail = detail) }
+        latest = detail
         val score = grade.score.ifBlank { grade.percentageScore }.ifBlank { detail?.totalScore ?: "—" }
-        addRow("总评成绩", null, score, highlight = true)
+        content.row(if (GradeStats.isVoided(grade)) "总评成绩 · 作废" else "总评成绩", score, featured = true)
         if (detail != null) {
-            if (detail.usualScore != null || detail.usualRatio != null)
-                addRow("平时成绩", detail.usualRatio?.let { "$it%" }, detail.usualScore)
-            if (detail.finalScore != null || detail.finalRatio != null)
-                addRow("期末成绩", detail.finalRatio?.let { "$it%" }, detail.finalScore)
-            detail.passLine?.takeIf { it.isNotBlank() }?.let { addRow("期末强制达标线", null, "$it 分") }
-            var extra = false
-            detail.rows.distinctBy { it.label to it.value }.forEach { row ->
-                val known = when (row.label.trim('【', '】', ' ')) {
-                    "总评", "总评成绩" -> detail.totalScore != null
-                    "平时", "平时成绩" -> detail.usualScore != null
-                    "期末", "期末成绩" -> detail.finalScore != null
-                    "期末强制达标线" -> detail.passLine != null
-                    else -> false
-                }
-                if (!known) {
-                    extra = true
-                    addRow(row.label, null, row.value)
-                }
-            }
-            if (!extra) GradeStats.contributions(detail.usualScore, detail.usualRatio, detail.finalScore, detail.finalRatio)?.let { (a, b) ->
-                addRow("平时贡献", null, GradeStats.formatGpa(a))
-                addRow("期末贡献", null, GradeStats.formatGpa(b))
-                addRow("按比例试算", null, GradeStats.formatGpa(a + b))
-            }
+            content.breakdown(detail)
         }
-
-        // 学分/绩点/教师/发布时间来自成绩列表条目，详情接口不返回
-        val info = listOf(
+        content.section("学分与绩点", "学分" to GradeStats.formatCreditValue(grade),
+            "绩点" to grade.gradePoint, "学分绩点" to grade.creditGradePoint)
+        val fields = listOf(
             "学期" to com.cherry.wakeupschedule.service.SemesterManager.getAll().find { it.id == grade.semesterId }?.label,
-            "考试性质" to grade.examNature,
-            "教学班" to grade.classId,
-            "状态" to if (GradeStats.isVoided(grade)) "作废" else null,
-            "学分" to GradeStats.formatCreditValue(grade),
-            "绩点" to grade.gradePoint.trim().ifBlank { null },
-            "学分绩点" to grade.creditGradePoint,
-            "课程性质" to grade.courseNature,
-            "考核方式" to grade.assessmentMethod,
-            "教师" to grade.teacherName.trim().ifBlank { null },
-            "成绩发布时间" to grade.publishedAt.trim().ifBlank { null }
-        ).filter { !it.second.isNullOrBlank() }
-
-        if (info.isNotEmpty()) {
-            if (content.childCount > 0) content.addView(buildDivider())
-            info.forEach { addRow(it.first, null, it.second) }
-        }
-
-    }
-
-    /**
-     * 一行明细：左侧名称（可带比例小字），右侧数值。
-     * [highlight] 为 true 时数值用主题色加粗（总评）。
-     */
-    private fun addRow(label: String, ratio: String?, value: String?, highlight: Boolean = false) {
-        if (value.isNullOrBlank() && ratio == null) return
-
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            setPadding(0, dp(10), 0, dp(10))
-        }
-
-        val left = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        left.addView(TextView(context).apply {
-            text = label
-            setTextSizeRes(R.dimen.text_body)
-            setTextColor(resolveAttr(com.google.android.material.R.attr.colorOnSurface))
-            if (highlight) setTypeface(null, Typeface.BOLD)
+            "教师" to grade.teacherName, "课程性质" to grade.courseNature,
+            "考试性质" to grade.examNature, "考核方式" to grade.assessmentMethod,
+            "发布时间" to grade.publishedAt, "教学班" to grade.classId
+        ).filterNot { it.second.isNullOrBlank() }
+        if (fields.isNotEmpty()) content.addView(TextView(context).apply {
+            text = if (expanded) "收起课程信息  −" else "展开课程信息  ＋"
+            setTextColor(primaryColor)
+            minHeight = dp(48)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setOnClickListener {
+                expanded = !expanded
+                bind(latest)
+            }
         })
-        if (ratio != null) {
-            left.addView(TextView(context).apply {
-                text = ratio
-                setTextSizeRes(R.dimen.text_caption)
-                setTextColor(resolveAttr(com.google.android.material.R.attr.colorOnSurfaceVariant))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = dp(6) }
-            })
-        }
-        row.addView(left)
-
-        row.addView(TextView(context).apply {
-            maxWidth = (context.resources.displayMetrics.widthPixels * .41f).toInt().coerceAtMost(dp(180))
-            gravity = Gravity.END
-            text = value ?: "—"
-            setTextSizeRes(if (highlight) R.dimen.text_headline else R.dimen.text_subtitle)
-            setTextColor(
-                if (highlight) primaryColor
-                else resolveAttr(com.google.android.material.R.attr.colorOnSurface)
-            )
-            if (highlight) setTypeface(null, Typeface.BOLD)
-        })
-
-        content.addView(row)
+        if (expanded) fields.forEach { (label, value) -> content.row(label, value.orEmpty()) }
     }
 
-    /** 成绩分项与课程信息之间的细分隔线 */
-    private fun buildDivider(): View = View(context).apply {
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
-            topMargin = dp(6)
-            bottomMargin = dp(6)
+    fun actions(impact: () -> Unit, share: () -> Unit, course: () -> Unit) {
+        findViewById<View>(R.id.btn_grade_more).setOnClickListener {
+            StyledDialog.Builder(context).title("成绩操作")
+                .items(listOf("反推期末最低分", "查看绩点贡献", "分享脱敏成绩图", "查看对应课表")) {
+                    when (it) {
+                        0 -> context.targets(detail = latest)
+                        1 -> impact()
+                        2 -> share()
+                        3 -> course()
+                    }
+                }.negativeButton("取消").show()
         }
-        setBackgroundColor(
-            ColorUtils.setAlphaComponent(
-                resolveAttr(com.google.android.material.R.attr.colorOutlineVariant), 0x66
-            )
-        )
-    }
-
-    private fun resolveAttr(attr: Int): Int {
-        val tv = TypedValue()
-        context.theme.resolveAttribute(attr, tv, true)
-        return tv.data
     }
 
     private fun dp(value: Int): Int =
@@ -254,5 +168,34 @@ class GradeDetailDialog private constructor(
             dialog.show()
             return dialog
         }
+    }
+}
+
+
+/** 当前分项和旧缓存使用同一套字段，避免重复展示教务原始行。 */
+internal fun DialogDetails.breakdown(detail: GradeDetail) {
+    fun part(name: String, score: String?, ratio: String?): Pair<String, String?> {
+        val weight = ratio?.takeIf { it.isNotBlank() }?.let { "（占 ${it.removeSuffix("%")}%）" }
+        return (name + weight.orEmpty()) to (score?.takeIf { it.isNotBlank() } ?: weight?.let { "—" })
+    }
+    val fields = mutableListOf(
+        part("平时成绩", detail.usualScore, detail.usualRatio),
+        part("期末成绩", detail.finalScore, detail.finalRatio),
+        "期末强制达标线" to detail.passLine?.takeIf { it.isNotBlank() }?.let { "$it 分" }
+    )
+    val extra = detail.rows.distinctBy { it.label to it.value }.filterNot { row ->
+        when (row.label.trim('【', '】', ' ')) {
+            "总评", "总评成绩" -> detail.totalScore != null
+            "平时", "平时成绩" -> detail.usualScore != null
+            "期末", "期末成绩" -> detail.finalScore != null
+            "期末强制达标线" -> detail.passLine != null
+            else -> false
+        }
+    }
+    fields.addAll(extra.map { it.label to it.value })
+    section("成绩构成", *fields.toTypedArray())
+    if (extra.isEmpty()) GradeStats.contributions(detail.usualScore, detail.usualRatio,
+        detail.finalScore, detail.finalRatio)?.let { (a, b) ->
+        paragraph("比例试算  平时 ${GradeStats.formatGpa(a)} + 期末 ${GradeStats.formatGpa(b)} = ${GradeStats.formatGpa(a + b)}")
     }
 }

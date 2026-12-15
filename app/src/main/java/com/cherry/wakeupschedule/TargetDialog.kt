@@ -4,10 +4,11 @@ import android.content.Context
 import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import com.cherry.wakeupschedule.ui.component.StyledDialog
+import com.cherry.wakeupschedule.ui.component.useDialogKeyboard
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.screen.grade.GradeStats
 import com.cherry.wakeupschedule.ui.screen.grade.GradeSummary
 import com.cherry.wakeupschedule.ui.screen.grade.GradeTargets
@@ -15,14 +16,29 @@ import com.gxu.jwxt.model.GradeDetail
 
 internal fun Context.targets(summary: GradeSummary? = null, detail: GradeDetail? = null) {
     val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    val result = TextView(this).apply { textSize = 17f }
+    val palette = ThemeManager.currentPalette(this)
+    val result = TextView(this).apply {
+        textSize = 17f
+        setTextColor(palette.primary)
+    }
     var calculate: () -> String = { "" }
-    fun field(hintText: String, initial: String? = null): EditText = EditText(this).also {
-        it.hint = hintText
-        it.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        it.setText(initial)
-        it.doAfterTextChanged { result.text = calculate() }
-        form.addView(it)
+    var firstField: EditText? = null
+    fun field(hintText: String, initial: String? = null): EditText = EditText(this).also { editor ->
+        if (firstField == null) firstField = editor
+        editor.useDialogKeyboard()
+        editor.id = android.view.View.generateViewId()
+        editor.setSingleLine()
+        editor.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        editor.setText(initial)
+        form.addView(TextView(this).apply {
+            labelFor = editor.id
+            text = hintText
+            textSize = 13f
+            setTextColor(palette.onSurfaceVariant)
+            setPadding(0, (10 * resources.displayMetrics.density).toInt(), 0, 0)
+        })
+        editor.doAfterTextChanged { result.text = calculate() }
+        form.addView(editor)
     }
     fun label(value: String) = form.addView(TextView(this).apply { text = value })
     if (summary != null) {
@@ -60,5 +76,5 @@ internal fun Context.targets(summary: GradeSummary? = null, detail: GradeDetail?
     form.addView(result)
     result.text = calculate()
     StyledDialog.Builder(this).title(if (summary == null) "期末最低分" else "目标绩点")
-        .view(ScrollView(this).apply { addView(form) }).positiveButton("关闭") {}.show()
+        .view(form, focus = firstField).positiveButton("关闭") {}.show()
 }

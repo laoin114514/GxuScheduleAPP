@@ -3,6 +3,7 @@ package com.cherry.wakeupschedule
 import android.os.Bundle
 import com.cherry.wakeupschedule.service.ExamAlarms
 import com.cherry.wakeupschedule.ui.screen.exam.ExamEvents
+import com.cherry.wakeupschedule.ui.component.DialogDetails
 import com.cherry.wakeupschedule.ui.component.StyledDialog
 import androidx.lifecycle.repeatOnLifecycle
 import android.view.View
@@ -365,7 +366,7 @@ class ExamScheduleActivity : BaseActivity() {
                 }
                 select(first)
                 calendar.setOnDateChangeListener { _, y, m, d -> select(java.time.LocalDate.of(y, m + 1, d)) }
-                StyledDialog.Builder(this).title("考试月历").view(android.widget.ScrollView(this).apply { addView(column) })
+                StyledDialog.Builder(this).title("考试月历").view(column)
                     .positiveButton("关闭") {}.show()
             }
             true
@@ -389,32 +390,29 @@ class ExamScheduleActivity : BaseActivity() {
             val days = java.time.temporal.ChronoUnit.DAYS.between(first, date)
             (days / 7 + 1).takeIf { days >= 0 && it <= term.totalWeeks }
         } else null
-        val lines = buildList {
-            add(ExamScheduleStats.countdown(exam, System.currentTimeMillis()))
-            if (exam.examName.isNotBlank()) add(exam.examName)
-            if (exam.examTime.isNotBlank()) add(exam.examTime)
-            if (week != null) add("第 $week 教学周")
-            if (start != null && end != null) add("时长  ${(end - start) / 60000} 分钟")
-            add("考场  ${ExamScheduleStats.locationLabel(exam)}")
-            for ((label, value) in listOf("课程代码" to exam.courseCode, "教师" to exam.teacher,
-                "教学班" to exam.teachingClassName, "学分" to exam.credits, "考核方式" to exam.assessmentMethod,
-                "备注" to note)) {
-                if (value.isNotBlank()) add("$label  $value")
-            }
-        }
         val eventId = ExamEvents.key(exam)
         val change = ExamAlarms.changes(this).getString(eventId, null)
         val notice = ExamAlarms.minutes(this, eventId)
         val conflicts = semesterExams.filter { it.id != exam.id }.mapNotNull { other ->
             ExamEvents.conflict(exam, other)?.let { "$it · ${other.courseName}" }
         }
-        val allLines = lines + listOfNotNull(change, when (notice) {
-            -2 -> null
-            -1 -> "已设当天 7 点提醒"
-            else -> "已设提前 $notice 分钟提醒"
-        }) + conflicts
+        val details = DialogDetails(this).apply {
+            heading(ExamScheduleStats.countdown(exam, System.currentTimeMillis()))
+            row("时间", exam.examTime.ifBlank { "待定" })
+            row("考场", ExamScheduleStats.locationLabel(exam))
+            section("提醒与变动", "提醒" to when (notice) {
+                -2 -> null
+                -1 -> "当天 7 点"
+                else -> "提前 $notice 分钟"
+            }, "变动" to change, "冲突" to conflicts.joinToString("\n"), "个人备注" to note)
+            section("考试信息", "考试" to exam.examName, "教学周" to week?.let { "第 $it 周" },
+                "时长" to if (start != null && end != null) "${(end - start) / 60000} 分钟" else null,
+                "考核方式" to exam.assessmentMethod)
+            section("课程信息", "教师" to exam.teacher, "学分" to exam.credits,
+                "课程代码" to exam.courseCode, "教学班" to exam.teachingClassName)
+        }
         val builder = StyledDialog.Builder(this).title(exam.courseName)
-            .view(detailText(allLines.joinToString("\n")))
+            .view(details)
             .positiveButton("更多操作") { eventTools(exam) }
             .negativeButton("备注") {
                 val field = android.widget.EditText(this).apply { setText(note); hint = "仅保存在本机" }

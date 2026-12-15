@@ -33,6 +33,8 @@ import com.cherry.wakeupschedule.ui.screen.grade.GradeFilter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeStats
 import com.cherry.wakeupschedule.ui.screen.grade.GradeSummary
 import com.cherry.wakeupschedule.ui.component.StyledDialog
+import com.cherry.wakeupschedule.ui.component.DialogDetails
+import com.cherry.wakeupschedule.ui.screen.grade.breakdown
 import com.cherry.wakeupschedule.ui.component.PageStatusController
 import com.cherry.wakeupschedule.ui.component.SemesterExpandPicker
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
@@ -580,15 +582,13 @@ class GradeQueryActivity : BaseActivity() {
         }
         val dialog = GradeDetailDialog.show(this, grade)
         dialog.bind()
-        dialog.findViewById<View>(R.id.btn_grade_share).setOnClickListener {
+        dialog.actions(share = {
             shareCard(listOf(grade.courseName, grade.score.ifBlank { grade.percentageScore },
                 listOf(adapter.labels[grade.semesterId].orEmpty(), grade.examNature,
                     if (GradeStats.isVoided(grade)) "作废" else "").filter(String::isNotBlank).joinToString(" · ")))
-        }
-        dialog.findViewById<View>(R.id.btn_grade_course).setOnClickListener {
+        }, course = {
             courseTimes(grade.semesterId, grade.courseName)
-        }
-        dialog.findViewById<View>(R.id.btn_grade_impact).setOnClickListener {
+        }, impact = {
             lifecycleScope.launch {
                 val data = gradeDataManager.loadAllGrades()
                 if (!dialog.isShowing) return@launch
@@ -598,7 +598,7 @@ class GradeQueryActivity : BaseActivity() {
                     .view(detailText(com.cherry.wakeupschedule.ui.screen.grade.AcademicAnalysis.contribution(current, GradeStats.summarize(data))))
                     .positiveButton("关闭") {}.show()
             }
-        }
+        })
         val record = GradeDetails.Record(this, grade)
         var lastSync = ""
         fun load(force: Boolean) {
@@ -618,11 +618,12 @@ class GradeQueryActivity : BaseActivity() {
                         val time = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", old.fetchedAt)
                         dialog.previous("成绩已变化 · 查看 $time 旧分项") {
                             if (record.sameAccount()) {
-                                val lines = listOfNotNull(previous.totalScore?.let { "旧总评 $it" },
-                                    previous.usualScore?.let { "平时 $it" }, previous.finalScore?.let { "期末 $it" }) +
-                                    previous.rows.map { "${it.label} ${it.value}" }
                                 StyledDialog.Builder(this@GradeQueryActivity).title("旧记录 · 待核实")
-                                    .message((listOf(time.toString()) + lines.distinct()).joinToString("\n"))
+                                    .view(DialogDetails(this@GradeQueryActivity).apply {
+                                        row("缓存时间", time.toString())
+                                        previous.totalScore?.let { row("旧总评", it, featured = true) }
+                                        breakdown(previous)
+                                    })
                                     .positiveButton("关闭") {}.show()
                             }
                         }

@@ -2,6 +2,7 @@ package com.cherry.wakeupschedule
 
 import android.content.Intent
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.component.DialogDetails
 import com.cherry.wakeupschedule.ui.component.StyledDialog
 import com.cherry.wakeupschedule.ui.screen.classroom.RoomShortcut
 import android.text.Editable
@@ -789,9 +790,14 @@ class ClassroomQueryActivity : BaseActivity() {
             hint = "个人备注，如插座位置"
             setText(preferences.getString(key, ""))
         }
-        StyledDialog.Builder(this).title(name).message(listOf(room.buildingName, room.typeName,
-            room.seats?.let { "$it 座" }, room.remark, lastRequest?.fullSlotLabel, resultStamp)
-            .filterNot { it.isNullOrBlank() }.joinToString(" · ")).view(note)
+        val details = DialogDetails(this).apply {
+            section("教室信息", "教学楼" to room.buildingName, "类型" to room.typeName,
+                "容量" to room.seats?.let { "$it 座" }, "说明" to room.remark)
+            section("查询信息", "时段" to lastRequest?.fullSlotLabel, "数据" to resultStamp)
+            heading("个人备注")
+            addView(note)
+        }
+        StyledDialog.Builder(this).title(name).view(details)
             .negativeButton(if (saved) "取消收藏" else "收藏教室") { toggle("rooms", name) }
             .positiveButton("保存备注") { preferences.edit().putString(key, note.text.toString()).apply() }.show()
     }

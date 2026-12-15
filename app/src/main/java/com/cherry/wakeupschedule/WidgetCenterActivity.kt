@@ -339,14 +339,7 @@ class WidgetCenterActivity : BaseActivity() {
             textSize = 13f
         })
         render()
-        // 限制预览区高度，横屏和大字体下仍能访问底部操作。
-        val scroll = object : android.widget.ScrollView(this) {
-            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                val limit = (resources.configuration.screenHeightDp * resources.displayMetrics.density * .56f).roundToInt()
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
-            }
-        }.apply { addView(content) }
-        StyledDialog.Builder(this).title("小组件外观").view(scroll)
+        StyledDialog.Builder(this).title("小组件外观").view(content)
             .negativeButton("取消")
             .positiveButton("应用") {
                 if (selection() != original) {

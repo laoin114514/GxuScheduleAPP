@@ -7,6 +7,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,7 +37,7 @@ class UpdateDialogTest {
                 val notes = (1..40).joinToString("\n") { "- 第 `$it` 项改进" }
                 service.showUpdateDialog(UpdateService.UpdateInfo(true, 42, "测试", notes, "", "", 0, false))
             }
-            val web = onView(withId(R.id.webview_notes))
+            val web = onView(withId(R.id.webview_notes)).inRoot(isDialog())
             var loaded = false
             for (attempt in 1..50) {
                 web.check { view, error ->
@@ -48,7 +49,7 @@ class UpdateDialogTest {
                 Thread.sleep(100)
             }
             assertTrue("更新说明应随内容展开，并由外层滚动", loaded)
-            onView(withId(R.id.btn_later)).perform(scrollTo()).check(matches(isDisplayed())).perform(click())
+            onView(withId(R.id.btn_later)).inRoot(isDialog()).perform(scrollTo()).check(matches(isDisplayed())).perform(click())
         }
     }
 }

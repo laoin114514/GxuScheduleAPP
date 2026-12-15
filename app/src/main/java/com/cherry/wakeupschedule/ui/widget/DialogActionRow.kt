@@ -12,7 +12,7 @@ class DialogActionRow(context: Context, attrs: AttributeSet) : LinearLayout(cont
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         var needed = paddingLeft + paddingRight
         for (i in 0 until childCount) {
-            val button = getChildAt(i) as TextView
+            val button = getChildAt(i) as? TextView ?: continue
             if (button.visibility == GONE) continue
             val label = ceil(button.paint.measureText(button.text.toString())).toInt()
             needed += maxOf(button.minWidth, label + button.paddingLeft + button.paddingRight)
@@ -22,6 +22,7 @@ class DialogActionRow(context: Context, attrs: AttributeSet) : LinearLayout(cont
         orientation = if (stacked) VERTICAL else HORIZONTAL
         for (i in 0 until childCount) {
             val button = getChildAt(i)
+            if (button !is TextView) continue
             val flexible = !stacked && button.id == R.id.btn_skip_version
             (button.layoutParams as LayoutParams).apply {
                 width = when {
