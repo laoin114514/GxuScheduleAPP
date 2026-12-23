@@ -1,7 +1,17 @@
 package com.cherry.wakeupschedule
 
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import com.cherry.wakeupschedule.service.ExamNotifications
+import com.cherry.wakeupschedule.service.ExamAlarms
+import com.cherry.wakeupschedule.ui.screen.exam.ExamEvents
+import com.cherry.wakeupschedule.ui.component.DialogDetails
+import com.cherry.wakeupschedule.ui.component.StyledDialog
+import androidx.lifecycle.repeatOnLifecycle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -30,7 +40,6 @@ import com.cherry.wakeupschedule.ui.screen.exam.ExamScheduleStats
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * 考试安排页。
@@ -116,7 +125,7 @@ class ExamScheduleActivity : BaseActivity() {
                 setIndicatorColor(themeColor(com.google.android.material.R.attr.colorPrimary))
             }
 
-        adapter = ExamScheduleAdapter()
+        adapter = ExamScheduleAdapter(::showDetail)
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.adapter = adapter
 
@@ -134,17 +143,18 @@ class ExamScheduleActivity : BaseActivity() {
             picker.collapse()
         }
 
-        (btnQuery as View).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
-            }
-            setOnClickListener { querySelectedSemester() }
-        }
+        btnQuery.setOnClickListener { querySelectedSemester() }
 
         buildFilterChips()
         loadSemesters()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                while (true) {
+                    kotlinx.coroutines.delay(60000L - System.currentTimeMillis() % 60000L)
+                    if (renderedOnce && !querying) renderExams()
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -177,7 +187,8 @@ class ExamScheduleActivity : BaseActivity() {
         lifecycleScope.launch {
             val counts = examDataManager.getSemesterExamCounts()
             // 初始选中：上次选的 → 全局当前学期 → 首个已有缓存的学期 → 第一个
-            val selected = examDataManager.selectedSemesterId
+            val selected = intent.getLongExtra("exam_term", 0L).takeIf { id -> semesters.any { it.id == id } }
+                ?: examDataManager.selectedSemesterId
                 .takeIf { id -> semesters.any { it.id == id } }
                 ?: SemesterManager.getCurrent()?.id
                 ?: counts.keys.firstOrNull()
@@ -239,19 +250,336 @@ class ExamScheduleActivity : BaseActivity() {
 
     // ── 渲染 ──────────────────────────────────────────────
 
+    private var exportText: String? = null
+    private var reminder: (() -> Unit)? = null
+    private val requestNotifications = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) toast("未授权通知，无法收到考试提醒")
+        else if (reminder != null) reminder?.invoke()
+        else lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            ExamAlarms.refresh(applicationContext)
+        }
+        reminder = null
+    }
+
+    private val exportFile = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/calendar")
+    ) { uri ->
+        val data = exportText
+        exportText = null
+        if (uri != null && data != null) lifecycleScope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(data.toByteArray()) } }.isSuccess
+            }
+            toast(if (ok) "已导出考试日历" else "保存失败，请重试")
+        }
+    }
+
+    private fun export(exams: List<ExamScheduleEntity>) {
+        val usable = exams.filter { exam ->
+            ExamScheduleStats.startAt(exam.examTime) != null &&
+                semesterExams.count { ExamEvents.key(it) == ExamEvents.key(exam) } == 1
+        }
+        if (usable.isEmpty()) {
+            toast("没有时间明确且可唯一识别的场次")
+            return
+        }
+        if (usable.size != exams.size) toast("已跳过 ${exams.size - usable.size} 场时间待定或身份不明确的考试")
+        exportText = ExamEvents.ics(usable)
+        exportFile.launch("考试安排.ics")
+    }
+
+    private fun setReminder(offset: Int) {
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            ExamAlarms.configure(applicationContext, offset)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                invalidateOptionsMenu()
+                toast(if (offset == -2) "考试提醒已关闭" else "已开启全部考试提醒，重叠时只显示最近一场")
+            }
+        }
+    }
+
+    private fun reminders() {
+        fun enable(offset: Int) {
+            val task: () -> Unit = {
+                if (!getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
+                    toast("请先允许应用通知")
+                } else setReminder(offset)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                reminder = task
+                requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else task()
+        }
+        val labels = listOf("提前 7 天", "提前 3 天", "提前 1 天", "当天早上 7 点", "提前 2 小时", "自定义分钟")
+        StyledDialog.Builder(this).title("选择提醒时间").items(labels) { i ->
+            when (i) {
+                5 -> {
+                    val field = android.widget.EditText(this).apply {
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        hint = "提前多少分钟"
+                    }
+                    StyledDialog.Builder(this).title("自定义提醒").view(field)
+                        .positiveButton("确定") {
+                            val minutes = field.text.toString().toIntOrNull()
+                            if (minutes == null || minutes <= 0) toast("请输入正整数") else enable(minutes)
+                        }.show()
+                }
+                else -> enable(listOf(10080, 4320, 1440, -1, 120)[i])
+            }
+        }.show()
+    }
+
+    private fun eventTools(exam: ExamScheduleEntity) {
+        StyledDialog.Builder(this).title(exam.courseName).items(listOf("添加到系统日历", "导出本场 ICS", "查看课表")) { i ->
+            val start = ExamScheduleStats.startAt(exam.examTime)
+            val end = ExamScheduleStats.endAt(exam.examTime)
+            if (i == 2) courseTimes(exam.semesterId, exam.courseName, exam.courseCode)
+            else if (start == null || end == null) toast("时间待定，暂不能加入日历")
+            else when (i) {
+                0 -> {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_INSERT)
+                        .setData(android.provider.CalendarContract.Events.CONTENT_URI)
+                        .putExtra(android.provider.CalendarContract.Events.TITLE, exam.courseName)
+                        .putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, exam.classroom)
+                        .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                        .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, end)
+                    runCatching { startActivity(intent) }.onFailure { toast("未找到日历应用，可使用 ICS 导出") }
+                }
+                1 -> export(listOf(exam))
+            }
+        }.show()
+    }
+
+    private fun promptForNotificationsOnce(afterGrant: (() -> Unit)? = null): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        val prompts = getSharedPreferences("exam_prompts", MODE_PRIVATE)
+        if (prompts.getBoolean("asked", false)) return false
+        prompts.edit().putBoolean("asked", true).apply()
+        reminder = afterGrant
+        requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        return true
+    }
+
+    private val notificationSettings = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) {
+        // 在通知被禁用时错过了触发点，返回页面后立即补发仍在提醒时段内的考试。
+        if (JwxtAuthManager.isBound() && ExamAlarms.minutes(this) != -2) {
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                ExamAlarms.refresh(applicationContext)
+            }
+        }
+    }
+
+    private fun notificationDisplay() {
+        val manager = getSystemService(NotificationManager::class.java)
+        val channel = ExamNotifications.channel(this)
+        val ordinary = ExamNotifications.ordinary(this)
+        val vivo = ExamNotifications.isVivo()
+        val exact = ExamAlarms.canScheduleExactly(this)
+        val instructions = buildString {
+            append(ExamNotifications.status(this@ExamScheduleActivity))
+            if (!exact) append("\n未允许「闹钟与提醒」，通知可能延迟。")
+            if (vivo) {
+                append("\n\nOriginOS 建议使用普通通知，并开启锁屏和熄屏通知。若亮屏才收到提醒，请在应用信息 → 电量 → 后台耗电管理中允许后台耗电。")
+                append("\n\n熄屏可显示图标。原子岛和熄屏卡片尚未接入。")
+            } else {
+                append("\n\n请在系统设置中允许锁屏通知。锁屏看不到常驻提醒时，可改用普通通知测试。")
+                if (Build.VERSION.SDK_INT >= 36) append("\n\n常驻模式下，开考前一小时至考试结束会请求系统实时通知。")
+            }
+        }
+        fun openSettings(action: String) {
+            val intent = Intent(action).apply {
+                if (action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS ||
+                    action == Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) {
+                    data = Uri.fromParts("package", packageName, null)
+                } else {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    if (action == Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) {
+                        putExtra(Settings.EXTRA_CHANNEL_ID, ExamNotifications.CHANNEL)
+                    }
+                }
+            }
+            runCatching { notificationSettings.launch(intent) }.onFailure {
+                toast("系统未提供此入口，请在设置中查看应用通知")
+            }
+        }
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        fun test() {
+            ExamAlarms.scheduleTest(this)
+            toast("请现在锁屏，测试通知显示 90 秒后消失")
+        }
+        options += "锁屏测试（约 8 秒后发送）" to {
+            when {
+                !manager.areNotificationsEnabled() -> {
+                    if (!promptForNotificationsOnce(::test)) openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                }
+                channel.importance == NotificationManager.IMPORTANCE_NONE ->
+                    openSettings(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                else -> test()
+            }
+        }
+        options += (if (ordinary) "切换为常驻通知" else "切换为普通通知") to {
+            ExamNotifications.setOrdinary(this, !ordinary)
+            manager.cancel(ExamNotifications.TEST, 1)
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                ExamAlarms.refresh(applicationContext)
+            }
+            toast(if (ordinary) "已切换为常驻通知" else "已切换为普通通知")
+        }
+        options += "应用通知与锁屏设置" to { openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
+        options += "考试提醒类别设置" to { openSettings(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) }
+        if (!exact && Build.VERSION.SDK_INT >= 31) {
+            options += "允许闹钟与提醒" to { openSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }
+        }
+        if (vivo) {
+            options += "应用信息 · 后台耗电管理" to { openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+        } else if (Build.VERSION.SDK_INT >= 36) {
+            options += "Android 实时通知设置" to { openSettings("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS") }
+        }
+        StyledDialog.Builder(this).title("提醒显示与测试").message(instructions)
+            .items(options.map { it.first }) { options[it].second() }.negativeButton("关闭").show()
+    }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        val offset = ExamAlarms.minutes(this)
+        menu.add("全部考试提醒").apply {
+            isCheckable = true
+            isChecked = offset != -2
+            setOnMenuItemClickListener {
+                if (isChecked) setReminder(-2) else reminders()
+                true
+            }
+        }
+        if (offset != -2) {
+            val label = when {
+                offset == -1 -> "当天早上 7 点"
+                offset % 1440 == 0 -> "提前 ${offset / 1440} 天"
+                offset % 60 == 0 -> "提前 ${offset / 60} 小时"
+                else -> "提前 $offset 分钟"
+            }
+            menu.add("提醒时间 · $label").setOnMenuItemClickListener { reminders(); true }
+        }
+        menu.add("提醒显示与测试").setOnMenuItemClickListener { notificationDisplay(); true }
+        menu.add("考试月历").setOnMenuItemClickListener {
+            val days = semesterExams.groupBy { ExamScheduleStats.dateOf(it.examTime) }.filterKeys { it != null }
+            if (days.isEmpty()) toast("暂无已确定日期的考试") else {
+                val dates = days.keys.filterNotNull().sorted()
+                val calendar = android.widget.CalendarView(this)
+                val first = dates.firstOrNull { it >= java.time.LocalDate.now() } ?: dates.first()
+                calendar.date = first.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(calendar) }
+                val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                column.addView(list)
+                fun select(date: java.time.LocalDate) {
+                    list.removeAllViews()
+                    val matches = days[date].orEmpty()
+                    list.addView(TextView(this).apply {
+                        text = "$date · ${matches.size} 场\n考试日期 " + dates.joinToString("、") { "${it.monthValue}/${it.dayOfMonth}" }
+                    })
+                    matches.forEach { exam ->
+                        list.addView(createAppChip(exam.courseName, false) { showDetail(exam) })
+                    }
+                }
+                select(first)
+                calendar.setOnDateChangeListener { _, y, m, d -> select(java.time.LocalDate.of(y, m + 1, d)) }
+                StyledDialog.Builder(this).title("考试月历").view(column)
+                    .positiveButton("关闭") {}.show()
+            }
+            true
+        }
+        menu.add("导出全学期 ICS").setOnMenuItemClickListener { export(semesterExams); true }
+        return true
+    }
+
+    private fun showDetail(exam: ExamScheduleEntity) {
+        val date = ExamScheduleStats.dateOf(exam.examTime)
+        val start = ExamScheduleStats.startAt(exam.examTime)
+        val end = ExamScheduleStats.endAt(exam.examTime)
+        val prefs = getSharedPreferences("exam_notes", MODE_PRIVATE)
+        val identity = listOf(JwxtAuthManager.getBoundUsername(), exam.semesterId, exam.paperId, exam.courseCode,
+            exam.courseName, exam.examName, exam.teachingClassName, if (exam.paperId.isBlank()) exam.examTime else "")
+        val key = java.util.UUID.nameUUIDFromBytes(identity.joinToString("\u0000").toByteArray()).toString()
+        val note = prefs.getString(key, "").orEmpty()
+        val term = currentSemester()
+        val week = if (term != null && term.startDate > 0 && date != null) {
+            val first = java.time.Instant.ofEpochMilli(term.startDate).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            val days = java.time.temporal.ChronoUnit.DAYS.between(first, date)
+            (days / 7 + 1).takeIf { days >= 0 && it <= term.totalWeeks }
+        } else null
+        val eventId = ExamEvents.key(exam)
+        val change = ExamAlarms.changes(this).getString(eventId, null)
+        val conflicts = semesterExams.filter { it.id != exam.id }.mapNotNull { other ->
+            ExamEvents.conflict(exam, other)?.let { "$it · ${other.courseName}" }
+        }
+        val details = DialogDetails(this).apply {
+            val accent = adapter.accent(exam)
+            examSummary(exam, accent)
+            section("变动与备注", "变动" to change, "冲突" to conflicts.joinToString("\n"), "个人备注" to note)
+            section("考试信息", "考试" to exam.examName, "教学周" to week?.let { "第 $it 周" },
+                "时长" to if (start != null && end != null) "${(end - start) / 60000} 分钟" else null,
+                "考核方式" to exam.assessmentMethod)
+            section("课程信息", "教师" to exam.teacher, "学分" to exam.credits,
+                "课程代码" to exam.courseCode, "教学班" to exam.teachingClassName)
+        }
+        val builder = StyledDialog.Builder(this).title(exam.courseName)
+            .view(details)
+            .positiveButton("更多操作") { eventTools(exam) }
+            .negativeButton("备注") {
+                val field = android.widget.EditText(this).apply { setText(note); hint = "仅保存在本机" }
+                StyledDialog.Builder(this).title("考试备注").view(field).negativeButton("取消")
+                    .positiveButton("保存") {
+                        if (currentSemester()?.id == exam.semesterId) prefs.edit().putString(key, field.text.toString().trim()).apply()
+                    }.show()
+            }
+        if (exam.classroom.isNotBlank()) builder.neutralButton("复制考场") {
+            getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("考场", exam.classroom))
+            toast("考场已复制")
+        }
+        builder.show()
+    }
+
+    private var renderVersion = 0L
     private suspend fun renderExams(revealAfterFade: Boolean = false) {
         val filterAtStart = currentFilter
         // 状态与排序共用同一个「现在」，避免列表顺序和徽标互相矛盾
         val now = System.currentTimeMillis()
-        semesterExams = examDataManager.loadExams()
+        val version = ++renderVersion
+        val term = examDataManager.selectedSemesterId
+        val data = examDataManager.loadExams()
+        val courses = com.cherry.wakeupschedule.model.AppDatabase.getInstance(this).courseDao().getCoursesBySemesterId(term)
+        if (version != renderVersion || term != examDataManager.selectedSemesterId) return
+        adapter.courseColors = courses.groupBy { it.name }
+            .mapValues { (_, entries) -> entries.map { it.color }.distinct().singleOrNull() ?: 0 }
+        semesterExams = data
+        if (ExamAlarms.minutes(this) != -2 && data.any { (ExamScheduleStats.endAt(it.examTime) ?: 0L) > now }) {
+            promptForNotificationsOnce()
+        }
+        val focus = ExamScheduleStats.focus(data, now)
+        findViewById<TextView>(R.id.exam_focus).apply {
+            text = when {
+                focus != null -> "${ExamScheduleStats.countdown(focus, now)}\n${focus.courseName} · ${ExamScheduleStats.locationLabel(focus)}\n${ExamScheduleStats.timeLabel(focus.examTime)}"
+                data.isEmpty() -> "考试安排"
+                data.any { ExamScheduleStats.startAt(it.examTime) == null } -> "有考试时间待定"
+                else -> "本学期考试已结束"
+            }
+            setOnClickListener { if (focus != null) showDetail(focus) }
+        }
 
         // 加载期间用户又切了筛选：本次结果作废，等新的渲染（避免旧结果盖掉新结果）
         if (filterAtStart != currentFilter) return
 
-        val visible = ExamScheduleStats.sort(
+        val sorted = ExamScheduleStats.sort(
             ExamScheduleStats.filter(semesterExams, filterAtStart, now),
             now
         )
+        adapter.changes = ExamAlarms.changes(this).all.keys
+        val visible = sorted.groupBy { ExamScheduleStats.dateOf(it.examTime) }.values.flatten()
         // 状态层（loading/空态）正显示时：结果落位后等它淡出再播列表入场，顺序更自然；
         // 这种"数据落位"每次查询完成都值得播一次，不属于返回/转屏时的重复入场
         val statusWasShowing = status.isShowing
@@ -400,8 +728,6 @@ class ExamScheduleActivity : BaseActivity() {
     private fun toast(text: String) =
         AppToast.info(this, text)
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
         /** 列表入场是否已播过的实例状态 key */

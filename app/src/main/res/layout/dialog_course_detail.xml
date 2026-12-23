@@ -5,26 +5,19 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="?attr/colorSurfaceContainer"
-    android:paddingTop="8dp"
+    android:paddingTop="0dp"
     android:paddingBottom="16dp">
 
-    <!-- 拖拽指示条 -->
-    <View
-        android:layout_width="32dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="8dp"
-        android:background="?attr/colorOutlineVariant"
-        android:alpha="0.4" />
+    <include layout="@layout/view_sheet_handle" />
 
     <!-- 内容（超高时内部滚动，高度由代码限制） -->
-    <ScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/scroll_detail"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:clipToPadding="false"
         android:scrollbars="none"
-        android:overScrollMode="never">
+        android:overScrollMode="always">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -139,7 +132,7 @@
                                     android:layout_width="16dp"
                                     android:layout_height="16dp"
                                     android:src="@drawable/ic_time"
-                                    android:tint="?attr/colorOnSecondaryContainer"
+                                    app:tint="?attr/colorOnSecondaryContainer"
                                     android:contentDescription="@null" />
                             </LinearLayout>
 
@@ -194,7 +187,7 @@
                                 android:layout_width="16dp"
                                 android:layout_height="16dp"
                                 android:src="@drawable/ic_qq_group"
-                                android:tint="?attr/colorOnSecondaryContainer"
+                                app:tint="?attr/colorOnSecondaryContainer"
                                 android:contentDescription="@null" />
                         </LinearLayout>
 
@@ -224,7 +217,7 @@
                             android:layout_height="16dp"
                             android:layout_marginStart="2dp"
                             android:src="@drawable/ic_mtrl_chevron_right"
-                            android:tint="?attr/colorOnSurfaceVariant"
+                            app:tint="?attr/colorOnSurfaceVariant"
                             android:contentDescription="@null"
                             android:visibility="gone" />
                     </LinearLayout>
@@ -254,7 +247,7 @@
                                 android:layout_width="16dp"
                                 android:layout_height="16dp"
                                 android:src="@drawable/ic_mtrl_person"
-                                android:tint="?attr/colorOnSecondaryContainer"
+                                app:tint="?attr/colorOnSecondaryContainer"
                                 android:contentDescription="@null" />
                         </LinearLayout>
 
@@ -318,7 +311,7 @@
                                     android:layout_width="15dp"
                                     android:layout_height="15dp"
                                     android:src="@drawable/ic_mtrl_school"
-                                    android:tint="?attr/colorOnSecondaryContainer"
+                                    app:tint="?attr/colorOnSecondaryContainer"
                                     android:contentDescription="@null" />
                             </LinearLayout>
 
@@ -372,7 +365,7 @@
                                     android:layout_width="15dp"
                                     android:layout_height="15dp"
                                     android:src="@drawable/ic_location"
-                                    android:tint="?attr/colorOnSecondaryContainer"
+                                    app:tint="?attr/colorOnSecondaryContainer"
                                     android:contentDescription="@null" />
                             </LinearLayout>
 
@@ -407,43 +400,56 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
+                    android:orientation="vertical"
                     android:padding="12dp">
 
                     <LinearLayout
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:gravity="center"
-                        android:background="@drawable/bg_icon_chip">
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
 
-                        <ImageView
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
-                            android:src="@drawable/ic_calendar"
-                            android:tint="?attr/colorOnSecondaryContainer"
-                            android:contentDescription="@null" />
+                        <LinearLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:gravity="center"
+                            android:background="@drawable/bg_icon_chip">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/ic_calendar"
+                                app:tint="?attr/colorOnSecondaryContainer"
+                                android:contentDescription="@null" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:text="@string/course_weeks"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+
+                        <TextView
+                            android:id="@+id/tv_detail_week"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="10dp"
+                            android:gravity="end"
+                            android:text="@string/course_weeks_placeholder"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            android:textStyle="bold"
+                            android:textColor="?attr/colorOnSurface" />
                     </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:text="@string/course_weeks"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-
-                    <TextView
-                        android:id="@+id/tv_detail_week"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="10dp"
-                        android:gravity="end"
-                        android:text="@string/course_weeks_placeholder"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorOnSurface" />
+                    <com.cherry.wakeupschedule.ui.widget.CourseWeeksView
+                        android:id="@+id/course_weeks_strip"
+                        android:layout_width="match_parent"
+                        android:layout_height="7dp"
+                        android:layout_marginTop="10dp"
+                        android:importantForAccessibility="no" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -490,7 +496,7 @@
                             android:layout_width="16dp"
                             android:layout_height="16dp"
                             android:src="@drawable/ic_mtrl_info"
-                            android:tint="?attr/colorOnSecondaryContainer"
+                            app:tint="?attr/colorOnSecondaryContainer"
                             android:contentDescription="@null" />
                     </LinearLayout>
 
@@ -517,5 +523,5 @@
             </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 </LinearLayout>

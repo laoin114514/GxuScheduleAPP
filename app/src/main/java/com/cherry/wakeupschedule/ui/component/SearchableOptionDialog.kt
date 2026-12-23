@@ -14,7 +14,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import androidx.core.widget.NestedScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -57,7 +57,7 @@ class SearchableOptionDialog private constructor(
 
     private lateinit var dialogRoot: LinearLayout
     private lateinit var optionsContainer: LinearLayout
-    private lateinit var optionsScroll: ScrollView
+    private lateinit var optionsScroll: NestedScrollView
     private lateinit var emptyView: TextView
     private lateinit var searchView: EditText
 

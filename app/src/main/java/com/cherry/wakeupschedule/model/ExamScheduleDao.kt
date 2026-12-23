@@ -9,6 +9,9 @@ import androidx.room.Query
 interface ExamScheduleDao {
 
     @Query("SELECT * FROM exam_schedules ORDER BY id")
+    fun observeExams(): androidx.lifecycle.LiveData<List<ExamScheduleEntity>>
+
+    @Query("SELECT * FROM exam_schedules ORDER BY id")
     suspend fun getAllExams(): List<ExamScheduleEntity>
 
     @Query("SELECT * FROM exam_schedules WHERE semester_id = :semesterId ORDER BY id")

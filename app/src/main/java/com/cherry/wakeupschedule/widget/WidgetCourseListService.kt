@@ -335,7 +335,7 @@ class WidgetCourseListFactory(
             else calendar.get(Calendar.DAY_OF_WEEK) - 1
 
         val settingsManager = SettingsManager(context)
-        val targetWeek = calculateWeekForDay(settingsManager, calendar)
+        val targetWeek = CourseTimeUtils.getWeekForDate(settingsManager, calendar.timeInMillis)
         val timeTableManager = TimeTableManager.getInstance(context)
         val timeSlots = timeTableManager.getTimeSlots()
         val colors = ThemeManager.getCourseColors()
@@ -385,11 +385,7 @@ class WidgetCourseListFactory(
         }
     }
 
-    private fun calculateWeekForDay(settingsManager: SettingsManager, calendar: Calendar): Int {
-        val startDate = settingsManager.getSemesterStartDate()
-        if (startDate == 0L) return settingsManager.getDefaultWeek()
-        return (((calendar.timeInMillis - startDate) / (1000 * 60 * 60 * 24)).toInt() / 7 + 1).coerceIn(1, settingsManager.getTotalWeeks())
-    }
+
 }
 
 /**

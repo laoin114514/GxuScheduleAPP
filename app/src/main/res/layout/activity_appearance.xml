@@ -16,11 +16,12 @@
         app:navigationIcon="@drawable/ic_arrow_back"
         app:navigationIconTint="?attr/colorOnSurfaceVariant" />
 
-    <androidx.core.widget.NestedScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:overScrollMode="always">
 
         <LinearLayout
             android:id="@+id/ll_appearance_content"
@@ -68,12 +69,11 @@
                     style="@style/AppSectionCard"
                     android:layout_marginTop="8dp">
 
-                    <LinearLayout
+                    <com.cherry.wakeupschedule.ui.widget.BalancedGrid
                         android:id="@+id/ll_palette_list"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="16dp"
+                        android:paddingHorizontal="8dp"
                         android:paddingVertical="14dp" />
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -251,6 +251,6 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

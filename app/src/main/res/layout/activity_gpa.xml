@@ -15,12 +15,13 @@
         app:navigationIcon="@drawable/ic_arrow_back"
         app:navigationIconTint="?attr/colorOnSurfaceVariant" />
 
-    <androidx.core.widget.NestedScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/scroll_content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:overScrollMode="always">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -287,6 +288,12 @@
                     android:paddingVertical="4dp" />
             </com.google.android.material.card.MaterialCardView>
 
+            <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="14dp" android:scrollbars="none">
+                <LinearLayout android:id="@+id/gpa_actions" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:orientation="horizontal" />
+            </HorizontalScrollView>
+
             <!-- ===== 模拟试算 ===== -->
             <TextView
                 style="@style/AppSectionHeader"
@@ -344,7 +351,7 @@
                                 android:layout_height="18dp"
                                 android:layout_marginEnd="6dp"
                                 android:src="@drawable/ic_add"
-                                android:tint="?attr/colorPrimary"
+                                app:tint="?attr/colorPrimary"
                                 android:contentDescription="@null" />
 
                             <TextView
@@ -425,6 +432,6 @@
             </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

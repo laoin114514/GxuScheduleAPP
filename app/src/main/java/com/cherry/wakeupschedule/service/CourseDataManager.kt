@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 class CourseDataManager private constructor(context: Context) {
 
+    private val appContext = context.applicationContext
     private val db = AppDatabase.getInstance(context)
     private val dao = db.courseDao()
     private val holidayManager = HolidayManager.getInstance(context)
@@ -67,7 +68,7 @@ class CourseDataManager private constructor(context: Context) {
                 val semId = currentSemesterId
                 // 顺带更新「各学期课程数量」缓存（同一份全量数据，零额外查询）
                 semesterCountsCache = courses.groupingBy { it.semesterId }.eachCount()
-                _coursesFlow.value = courses.filter { it.semesterId == semId }
+                publishIfCurrent(semId, courses.filter { it.semesterId == semId })
             }
         }
         // 颜色版本号：色板变更时递增，触发全量重新分配
@@ -133,12 +134,20 @@ class CourseDataManager private constructor(context: Context) {
      * 切换学期：更新当前学期 ID，重新从数据库加载对应学期的课程。
      * 会触发 StateFlow 更新 → LiveData → UI 自动刷新。
      */
+    @Synchronized
     fun switchSemester(semesterId: Long) {
         if (semesterId == currentSemesterId) return
         currentSemesterId = semesterId
-        scope.launch {
-            _coursesFlow.value = dao.getCoursesBySemesterId(semesterId)
-        }
+        _coursesFlow.value = emptyList()
+        refreshCourses()
+    }
+
+    // 查询可能晚于下一次学期切换返回，校验与发布必须在同一把锁下完成。
+    @Synchronized
+    private fun publishIfCurrent(id: Long, courses: List<Course>): Boolean {
+        if (id != currentSemesterId) return false
+        _coursesFlow.value = courses
+        return true
     }
 
     /** 获取当前学期 ID */
@@ -262,8 +271,11 @@ class CourseDataManager private constructor(context: Context) {
     }
 
     fun refreshCourses() {
+        val id = currentSemesterId
         scope.launch {
-            _coursesFlow.value = dao.getCoursesBySemesterId(currentSemesterId)
+            if (publishIfCurrent(id, dao.getCoursesBySemesterId(id))) {
+                com.cherry.wakeupschedule.widget.ScheduleWidgetUpdateService.triggerUpdate(appContext)
+            }
         }
     }
 

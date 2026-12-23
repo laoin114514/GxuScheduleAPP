@@ -51,12 +51,12 @@
         android:textColorHint="?attr/colorOnSurfaceVariant"
         android:textSize="@dimen/text_body_small" />
 
-    <ScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/sv_dialog_options"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:fillViewport="false"
-        android:overScrollMode="never">
+        android:overScrollMode="always">
 
         <LinearLayout
             android:id="@+id/ll_dialog_options"
@@ -65,7 +65,7 @@
             android:orientation="vertical"
             android:paddingStart="16dp"
             android:paddingEnd="16dp" />
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
     <TextView
         android:id="@+id/tv_dialog_empty"

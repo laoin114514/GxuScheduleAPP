@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -36,7 +35,7 @@ import kotlin.math.abs
  * - 15 分钟兜底刷新并入「所有小组件共用的一条闹钟」，不再每款组件各挂一条；
  * - PendingIntent 全部进程内复用，避免每次刷新都跨进程申请一遍。
  */
-class MinimalWidgetProvider : AppWidgetProvider() {
+class MinimalWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.minimal.ACTION_REFRESH"
@@ -503,7 +502,7 @@ class MinimalWidgetProvider : AppWidgetProvider() {
             context, calendar,
             classStatusVisible = true,
             inClass = false,
-            courseLabel = if (courses.isEmpty()) "今天没课" else "今日已结束",
+            courseLabel = if (currentWeek <= 0) SemesterWeek.label(currentWeek) else if (courses.isEmpty()) "今天没课" else "今日已结束",
             courseTimeText = null,
             classroom = "",
             teacher = "",
@@ -587,7 +586,7 @@ class MinimalWidgetProvider : AppWidgetProvider() {
             if (countdownFormat != null) (calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)).toString()
             else ""
         val signature = listOf(
-            dayKey.toString(), nightMode.toString(),
+            dayKey.toString(), nightMode.toString(), widgetAccent(context).toString(),
             classStatusVisible.toString(), inClass.toString(),
             courseLabel, courseTimeText ?: "", classroom, teacher,
             countdownTargetMinutes.toString(), countdownFormat ?: "", countdownText ?: "",
@@ -657,9 +656,11 @@ class MinimalWidgetProvider : AppWidgetProvider() {
 
         try {
             val views = RemoteViews(context.packageName, R.layout.widget_minimal)
+            views.setTextColor(R.id.chronometer_countdown, widgetAccent(context))
+            views.setTextColor(R.id.tv_countdown, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             renderContent(context, views, content, currentTimeSeconds)
-            AppWidgetManager.getInstance(context).updateAppWidget(staleIds, views)
+            AppWidgetManager.getInstance(context).submitStyled(context, staleIds, views)
             rememberSignatures(staleIds, content.signature)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -758,7 +759,7 @@ class MinimalWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.tv_class_status, if (inClass) "上课中" else "当前无课")
         views.setTextColor(
             R.id.tv_class_status,
-            context.getColor(if (inClass) R.color.widget_accent else R.color.widget_text_weak)
+            if (inClass) widgetAccent(context) else context.getColor(R.color.widget_text_weak)
         )
     }
 

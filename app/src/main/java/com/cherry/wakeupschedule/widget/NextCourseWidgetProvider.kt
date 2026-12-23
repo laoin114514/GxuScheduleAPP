@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -31,7 +30,7 @@ import java.util.Calendar
  * 性能口径（工作流 C）：无实例纯内存短路；有实例直接进程内刷新（不走广播）；
  * 一份 RemoteViews 批量下发；15 分钟周期与状态切换精确闹钟都按「已挂 / 目标时刻」去重。
  */
-class NextCourseWidgetProvider : AppWidgetProvider() {
+class NextCourseWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.next.ACTION_REFRESH"
@@ -114,9 +113,10 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
         if (appWidgetIds.isNotEmpty()) {
             // 各实例内容完全一致：只构建一份 RemoteViews，一次 IPC 批量下发
             val views = RemoteViews(context.packageName, R.layout.widget_next_course)
+            views.setTextColor(R.id.tv_next_day, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             updateWidgetContent(context, views)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            appWidgetManager.submitStyled(context, appWidgetIds, views)
         }
         schedulePeriodicUpdate(context)
     }
@@ -208,9 +208,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
         settingsManager: SettingsManager,
         timeline: NextCourseTimeline
     ): CourseRowState {
-        val remainingWeeks = settingsManager.getTotalWeeks() - timeline.currentWeek
-        val rest = if (remainingWeeks > 0) "本学期还剩 $remainingWeeks 周"
-        else "本学期课程已结束"
+        val rest = SemesterWeek.remaining(timeline.currentWeek, settingsManager.getTotalWeeks())
         return CourseRowState(
             R.drawable.widget_bar_neutral, "今明没有课程", null, rest, null
         )
@@ -243,7 +241,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
     ) {
         views.setTextViewText(R.id.tv_next_label, "下一门课提醒")
         val dayName = "一二三四五六日"[todayDayOfWeek - 1]
-        views.setTextViewText(R.id.tv_next_week, "第${currentWeek}周 · ")
+        views.setTextViewText(R.id.tv_next_week, "${SemesterWeek.label(currentWeek)} · ")
         views.setTextViewText(R.id.tv_next_day, "周$dayName")
         renderRow(context, views, CURRENT_ROW_IDS, primaryRow)
         if (secondaryRow == null) {
@@ -263,7 +261,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
         } else {
             views.setViewVisibility(ids.badge, View.VISIBLE)
             views.setTextViewText(ids.badge, state.badge)
-            views.setTextColor(ids.badge, context.getColor(R.color.widget_accent))
+            views.setTextColor(ids.badge, widgetAccent(context))
         }
         if (state.timeText == null) {
             views.setViewVisibility(ids.time, View.GONE)

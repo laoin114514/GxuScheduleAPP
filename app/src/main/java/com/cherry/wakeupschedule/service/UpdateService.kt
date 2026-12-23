@@ -27,6 +27,9 @@ import com.cherry.wakeupschedule.ui.browser.InAppBrowser
 import com.cherry.wakeupschedule.ui.component.StyledDialog
 import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
+import com.cherry.wakeupschedule.ui.theme.M3ColorPalette
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
+import kotlin.math.roundToInt
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -315,7 +318,7 @@ class UpdateService(private val context: Context) {
     }
 
     // 显示更新对话框
-    private fun showUpdateDialog(info: UpdateInfo) {
+    internal fun showUpdateDialog(info: UpdateInfo) {
         val activity = activityOrNull()
         if (activity == null) {
             Log.w(TAG, "无可用页面展示更新弹窗，跳过本次提示")
@@ -337,7 +340,6 @@ class UpdateService(private val context: Context) {
 
         // 配置 WebView 确保内容能正常显示
         webViewNotes.settings.javaScriptEnabled = false
-        webViewNotes.isVerticalScrollBarEnabled = true
         webViewNotes.isHorizontalScrollBarEnabled = false
         webViewNotes.settings.useWideViewPort = true
         webViewNotes.settings.loadWithOverviewMode = true
@@ -345,7 +347,10 @@ class UpdateService(private val context: Context) {
         webViewNotes.settings.setSupportZoom(true)
         webViewNotes.settings.builtInZoomControls = true
         webViewNotes.settings.displayZoomControls = false
-        webViewNotes.settings.textZoom = 100
+        val density = activity.resources.displayMetrics.density
+        // 以正文实际像素大小计算缩放，兼容 Android 14 起的非线性字号。
+        val bodyPx = activity.resources.getDimension(R.dimen.text_body_small)
+        webViewNotes.settings.textZoom = (100 * bodyPx / (15 * density)).roundToInt()
 
         // 更新说明若含网页链接，统一交给内置浏览器：弹窗里的小 WebView 没有地址栏/返回键，
         // 让它自己跳转会把弹窗变成"没有出口"的浏览器。
@@ -359,44 +364,14 @@ class UpdateService(private val context: Context) {
             }
         }
 
-        // 说明区高度按实际内容量：短说明不留空白、长说明在弹窗内滚动。
-        // 注意：WebView 的 JS 是关掉的（内容来自远端，避免执行脚本），所以不能用
-        // evaluateJavascript 量 document.body.scrollHeight —— JS 禁用时它永远返回 null，
-        // 高度会掉到最小值，长更新说明就被挤在一个小框里。
-        // 这里改用 WebView 原生的 contentHeight，并在弹窗展示、布局完成后测量。
-        val density = activity.resources.displayMetrics.density
-        val minNotesHeight = (120 * density).toInt()
-        val maxNotesHeight = (320 * density).toInt()
-
-        val htmlContent = markdownToHtml(info.changelog)
+        // 说明、版本和按钮共用外层滚动区，避免长说明和弹窗同时争抢滑动。
+        val htmlContent = markdownToHtml(info.changelog, ThemeManager.currentPalette(activity))
         webViewNotes.loadDataWithBaseURL(null, htmlContent, "text/html; charset=UTF-8", "UTF-8", null)
 
         val dialog = StyledDialog.Builder(activity)
             .title("发现新版本")
             .view(dialogView)
             .show()
-
-        /**
-         * 按 WebView 内容高度调整说明区（contentHeight 为 CSS px，乘 density 换算成 px）。
-         * contentHeight 在页面/布局就绪前可能为 0，因此最多重试 10 次（约 1s）。
-         */
-        fun applyNotesHeight(attempt: Int = 0) {
-            val contentPx = webViewNotes.contentHeight
-            if (contentPx > 0) {
-                val target = (contentPx * density).toInt()
-                    .coerceIn(minNotesHeight, maxNotesHeight)
-                if (webViewNotes.layoutParams.height != target) {
-                    webViewNotes.layoutParams = webViewNotes.layoutParams.apply { height = target }
-                    webViewNotes.requestLayout()
-                }
-                Log.d(TAG, "update notes height: content=$contentPx -> ${target / density}dp")
-            } else if (attempt < 10) {
-                webViewNotes.postDelayed({ applyNotesHeight(attempt + 1) }, 100)
-            } else {
-                Log.w(TAG, "update notes height unavailable, keep ${webViewNotes.height}px")
-            }
-        }
-        webViewNotes.post { applyNotesHeight() }
 
         btnUpdateNow.setOnClickListener {
             dialog.dismiss()
@@ -983,21 +958,9 @@ class UpdateService(private val context: Context) {
     }
 
     // 简单的 Markdown 到 HTML 转换
-    private fun markdownToHtml(markdown: String): String {
-        if (markdown.isBlank()) {
-            val emptyColor = if (com.cherry.wakeupschedule.ui.theme.ThemeManager.isDarkMode(context)) "#D0D0D0" else "#333333"
-            return """
-                <!DOCTYPE html>
-                <html>
-                <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-                <body>
-                    <p style="color: $emptyColor;font-size: 15px;line-height: 1.6;padding: 8px;margin: 8px 0;">暂无更新说明</p>
-                </body>
-                </html>
-            """.trimIndent()
-        }
-
-        var html = markdown
+    internal fun markdownToHtml(markdown: String, palette: M3ColorPalette): String {
+        fun css(color: Int) = "#%06X".format(java.util.Locale.ROOT, color and 0xFFFFFF)
+        val html = markdown.ifBlank { "暂无更新说明" }
             // 处理标题
             .replace(Regex("^### (.+)", RegexOption.MULTILINE), "<h3>$1</h3>")
             .replace(Regex("^## (.+)", RegexOption.MULTILINE), "<h2>$1</h2>")
@@ -1014,9 +977,7 @@ class UpdateService(private val context: Context) {
             .replace(Regex("\\n\\n"), "</p><p>")
             .replace("\n", "<br>")
 
-        // 包裹 HTML 结构（正文色跟随浅色/深色模式）
-        val bodyColor = if (com.cherry.wakeupschedule.ui.theme.ThemeManager.isDarkMode(context)) "#D0D0D0" else "#333333"
-        html = """
+        return """
             <!DOCTYPE html>
             <html>
             <head>
@@ -1029,15 +990,21 @@ class UpdateService(private val context: Context) {
                         line-height: 1.6;
                         padding: 4px;
                         margin: 0;
-                        color: $bodyColor;
+                        overflow-wrap: anywhere;
+                        color: ${css(palette.onSurface)};
+                        color-scheme: ${if (palette.isDark) "dark" else "light"};
                     }
+                    a, a:visited { color: ${css(palette.primary)}; }
+                    img { max-width: 100%; height: auto; }
+                    pre { white-space: pre-wrap; }
                     h1 { font-size: 18px; margin: 8px 0; }
                     h2 { font-size: 17px; margin: 8px 0; }
                     h3 { font-size: 16px; margin: 8px 0; }
                     p { margin: 6px 0; }
                     li { margin-left: 16px; margin-bottom: 4px; }
                     code {
-                        background: #f0f0f0;
+                        background: ${css(palette.surfaceContainerHigh)};
+                        color: ${css(palette.onSurface)};
                         padding: 2px 6px;
                         border-radius: 3px;
                         font-size: 13px;
@@ -1049,7 +1016,6 @@ class UpdateService(private val context: Context) {
             </body>
             </html>
         """.trimIndent()
-        return html
     }
 
     private fun showToast(message: String) {

@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="114dp" android:height="50dp"
+    android:viewportWidth="114" android:viewportHeight="50">
+    <!-- 虚线航迹、折纸和星光 -->
+    <path android:strokeColor="?attr/colorPrimary" android:strokeAlpha=".52"
+        android:strokeWidth="1.5" android:strokeLineCap="round"
+        android:pathData="M3,31l3,1M11,34l3,1M19,36l3,0.5M27,37l3,-0.5M35,35l3,-2M41,29l1,-3M42,21l-2,-3M36,16l-3,1M30,21l0,3M32,29l2,3M39,36l3,1M47,38l3,0M55,37l3,-1M63,34l3,-2M70,29l3,-3" />
+    <path android:fillColor="?attr/colorPrimary" android:fillAlpha=".38" android:pathData="M68,18L103,6L91,36L82,27L77,31L77,23Z" />
+    <path android:fillColor="?attr/colorPrimary" android:pathData="M77,23L103,6L82,27L77,31Z" />
+    <path android:fillColor="?attr/colorPrimary" android:fillAlpha=".7" android:pathData="M81,24L103,6L91,36Z" />
+    <path android:fillColor="#FFB63B" android:pathData="M55,7Q55,12 60,12Q55,12 55,17Q55,12 50,12Q55,12 55,7ZM104,29Q104,33 108,33Q104,33 104,37Q104,33 100,33Q104,33 104,29Z" />
+</vector>

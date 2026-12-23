@@ -10,6 +10,7 @@ import android.widget.TextView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
+import com.cherry.wakeupschedule.ui.motion.Motion
 
 /**
  * 课表导出预览弹窗。
@@ -48,7 +49,9 @@ class ScheduleExportDialog private constructor(
             )
         }
 
-        findViewById<ImageView>(R.id.iv_export_preview).setImageBitmap(bitmap)
+        val preview = findViewById<ImageView>(R.id.iv_export_preview)
+        preview.setImageBitmap(bitmap)
+        Motion.enter(preview.parent as View, fromY = 10f, fromScale = 0.98f, fromAlpha = 0.6f)
         findViewById<TextView>(R.id.tv_export_week_caption).text =
             context.getString(R.string.export_preview_caption, week)
 

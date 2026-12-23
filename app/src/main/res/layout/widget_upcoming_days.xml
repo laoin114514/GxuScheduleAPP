@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_backplate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_card" />
+
+<LinearLayout
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_widget_white"
     android:padding="10dp">
 
     <LinearLayout
@@ -21,7 +32,7 @@
             android:layout_weight="1"
             android:text=""
             android:textSize="@dimen/text_label"
-            android:textColor="#666666" />
+            android:textColor="@color/widget_text_title" />
 
         <TextView
             android:id="@+id/tv_widget_date"
@@ -29,7 +40,7 @@
             android:layout_height="wrap_content"
             android:text=""
             android:textSize="@dimen/text_label"
-            android:textColor="#4A90E2" />
+            android:textColor="@color/widget_accent" />
     </LinearLayout>
 
     <LinearLayout
@@ -53,7 +64,7 @@
                 android:layout_height="wrap_content"
                 android:text="今天"
                 android:textSize="@dimen/text_caption"
-                android:textColor="#4A90E2"
+                android:textColor="@color/widget_accent"
                 android:textStyle="bold"
                 android:paddingBottom="4dp" />
 
@@ -88,7 +99,7 @@
                 android:layout_height="wrap_content"
                 android:text="明天"
                 android:textSize="@dimen/text_caption"
-                android:textColor="#888888"
+                android:textColor="@color/widget_text_secondary"
                 android:paddingBottom="4dp" />
 
             <ListView
@@ -106,3 +117,4 @@
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
+</FrameLayout>

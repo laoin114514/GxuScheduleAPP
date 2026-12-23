@@ -25,17 +25,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="12dp">
+    android:paddingTop="0dp">
 
-    <!-- 拖拽指示条：主题色 + 布局 alpha，深色底下也能看清 -->
-    <View
-        android:layout_width="32dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="16dp"
-        android:alpha="0.32"
-        android:background="@drawable/bg_drag_handle" />
-
+    <include layout="@layout/view_sheet_handle" />
 
     <!-- 标题区：钉在滚动区之上（不随内容滚走），右端是关闭按钮 -->
     <FrameLayout
@@ -95,11 +87,11 @@
         app:drawableTint="?attr/colorOnErrorContainer" />
 
     <!-- 滚动区：周次 / 学期 / 外观；右侧常驻细滚动条提示「下面还有」 -->
-    <androidx.core.widget.NestedScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/scroll_menu"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:overScrollMode="never"
+        android:overScrollMode="always"
         android:scrollbarStyle="insideInset"
         android:scrollbarSize="3dp"
         android:scrollbarThumbVertical="?attr/colorOutlineVariant"
@@ -231,6 +223,13 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/sync_exams"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="是否同步考试" />
+
                 <LinearLayout
                     android:id="@+id/row_appearance_header"
                     android:layout_width="match_parent"
@@ -258,7 +257,7 @@
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:src="@drawable/ic_mtrl_expand_more"
-                        android:tint="?attr/colorOnSurfaceVariant"
+                        app:tint="?attr/colorOnSurfaceVariant"
                         android:contentDescription="@string/menu_section_appearance" />
                 </LinearLayout>
 
@@ -277,6 +276,6 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

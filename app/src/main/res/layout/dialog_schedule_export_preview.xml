@@ -12,53 +12,57 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/bg_selection_dialog"
-    android:paddingTop="20dp"
+    android:paddingTop="16dp"
     android:paddingBottom="16dp">
 
-    <!-- 标题行：居中标题 + 右端关闭 -->
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="20dp">
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="14dp"
+        android:gravity="center_vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="@string/export_preview_title"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="@dimen/text_title"
-            android:textStyle="bold" />
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/export_preview_title"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="@dimen/text_headline"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_export_week_caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="@dimen/text_caption" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/btn_export_close"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_gravity="top|end"
-            android:layout_marginTop="-8dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/export_close_preview"
             android:src="@drawable/ic_close"
             app:tint="?attr/colorOnSurfaceVariant" />
-    </FrameLayout>
-
-    <TextView
-        android:id="@+id/tv_export_week_caption"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="2dp"
-        android:layout_marginBottom="12dp"
-        android:textColor="?attr/colorOnSurfaceVariant"
-        android:textSize="@dimen/text_caption" />
+    </LinearLayout>
 
     <!-- 预览区：长图按宽度等比缩放，超出部分上下滑动查看 -->
-    <ScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:fillViewport="false"
-        android:overScrollMode="never"
+        android:overScrollMode="always"
         android:paddingHorizontal="16dp"
         android:scrollbars="none">
 
@@ -79,23 +83,28 @@
                 android:contentDescription="@string/export_preview_image_desc"
                 android:scaleType="fitCenter" />
         </com.google.android.material.card.MaterialCardView>
-    </ScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
-    <!-- 操作区：保存到相册（主操作）/ 分享（先只提供入口） -->
+    <!-- 操作区：保存到相册（主操作）/ 分享 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingHorizontal="20dp"
+        android:paddingHorizontal="16dp"
         android:paddingTop="14dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_export_save"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:paddingHorizontal="8dp"
             android:layout_weight="1"
             android:insetTop="0dp"
             android:insetBottom="0dp"
+            app:icon="@drawable/ic_save_schedule"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
             android:text="@string/export_save_to_gallery"
             android:textAllCaps="false"
             android:textSize="@dimen/text_body_small"
@@ -109,7 +118,9 @@
             android:id="@+id/btn_export_share"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:paddingHorizontal="8dp"
             android:layout_weight="1"
             android:insetTop="0dp"
             android:insetBottom="0dp"

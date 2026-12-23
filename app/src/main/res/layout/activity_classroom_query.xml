@@ -22,12 +22,13 @@
         app:navigationIcon="@drawable/ic_arrow_back"
         app:navigationIconTint="?attr/colorOnSurfaceVariant" />
 
-    <androidx.core.widget.NestedScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/scroll_content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:overScrollMode="always">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -56,6 +57,11 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
+                    <HorizontalScrollView android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:scrollbars="none" android:layout_marginBottom="8dp">
+                        <LinearLayout android:id="@+id/room_shortcuts" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:orientation="horizontal" />
+                    </HorizontalScrollView>
                     <!-- 查询方式：按节次 / 按时间段（chips 在代码里动态生成） -->
                     <LinearLayout
                         android:id="@+id/ll_query_modes"
@@ -401,6 +407,8 @@
                     <!-- 查询按钮 -->
                     <LinearLayout
                         android:id="@+id/btn_query"
+                        android:minHeight="48dp"
+                        android:background="@drawable/bg_query_action"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
@@ -464,12 +472,12 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
-                    <androidx.recyclerview.widget.RecyclerView
+                    <com.cherry.wakeupschedule.ui.widget.BouncyRecyclerView
                         android:id="@+id/rv_classrooms"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:nestedScrollingEnabled="false"
-                        android:overScrollMode="never" />
+                        android:overScrollMode="always" />
 
                     <TextView
                         android:id="@+id/btn_load_more"
@@ -511,6 +519,6 @@
             </FrameLayout>
 
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

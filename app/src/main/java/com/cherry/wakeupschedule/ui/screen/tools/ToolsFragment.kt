@@ -1,7 +1,7 @@
 package com.cherry.wakeupschedule.ui.screen.tools
 
 import android.Manifest
-import android.content.Context
+import com.cherry.wakeupschedule.ui.screen.exam.ExamScheduleStats
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -23,7 +23,6 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navOptions
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.BindJwxtActivity
 import com.cherry.wakeupschedule.ClassroomQueryActivity
 import com.cherry.wakeupschedule.ExamScheduleActivity
@@ -40,6 +39,7 @@ import com.cherry.wakeupschedule.ui.screen.export.ScheduleExportDialog
 import com.cherry.wakeupschedule.ui.screen.export.ScheduleExportRenderer
 import com.cherry.wakeupschedule.ui.screen.export.ScheduleImageSaver
 import com.cherry.wakeupschedule.ui.screen.export.ScheduleShare
+import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.cherry.wakeupschedule.viewmodel.CourseViewModel
 import kotlinx.coroutines.launch
 
@@ -52,7 +52,7 @@ class ToolsFragment : Fragment() {
 
     private var _binding: FragmentToolsBinding? = null
     private val binding get() = _binding!!
-    private val adapter = ToolsAdapter()
+    private val adapter = ToolsAdapter { from, to -> if (_binding != null) arrange(from, to) }
 
     /** 当前打开的课表导出预览弹窗（View 销毁时关掉，避免窗口泄漏） */
     private var exportDialog: ScheduleExportDialog? = null
@@ -83,14 +83,26 @@ class ToolsFragment : Fragment() {
     }
 
     /** 推荐位：教务一键导入（绑定引导，只在未绑定教务账号时展示） */
-    private val featured = ToolItem(
-        id = "jwxt_import",
-        title = "教务一键导入",
-        subtitle = "绑定教务系统，自动同步课表",
-        icon = R.drawable.ic_mtrl_school,
-        badge = "推荐",
-        onClick = { ctx -> ctx.startActivity(Intent(ctx, BindJwxtActivity::class.java)) },
-    )
+    private val importTool by lazy {
+        ToolItem(
+            id = "jwxt_import",
+            title = getString(R.string.tools_hero_title),
+            subtitle = getString(R.string.tools_hero_subtitle),
+            icon = R.drawable.ic_mtrl_school,
+            onClick = { ctx -> ctx.startActivity(Intent(ctx, BindJwxtActivity::class.java)) },
+        )
+    }
+
+    private val exportTool by lazy {
+        ToolItem(
+            id = "export",
+            title = getString(R.string.tools_export),
+            subtitle = getString(R.string.tools_export_sub),
+            icon = R.drawable.ic_mtrl_file_upload,
+            wide = true,
+            onClick = { exportSchedule() },
+        )
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -105,21 +117,40 @@ class ToolsFragment : Fragment() {
         PageBackground.apply(view)
         entrancePlayed = savedInstanceState?.getBoolean(KEY_ENTRANCE_PLAYED) ?: false
 
+        // 升级时只清除已下线的工具收藏和使用记录，保留排序和折叠状态。
+        val prefs = preferences
+        if (prefs.contains("favorites") || prefs.contains("recent")) {
+            prefs.edit().remove("favorites").remove("recent").apply()
+        }
+
         binding.recyclerTools.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerTools.adapter = adapter
         refresh("")
 
-        // 搜索：按标题/副标题实时过滤分组
+        var hasQuery = false
         binding.etToolsSearch.addTextChangedListener { text ->
+            val filled = !text.isNullOrEmpty()
+            if (filled != hasQuery) {
+                hasQuery = filled
+                Motion.showPop(binding.btnToolsClear, filled)
+            }
+            binding.recyclerTools.scrollToPosition(0)
             refresh(text?.toString().orEmpty())
         }
-
-        // 顶栏搜索按钮：聚焦搜索框并弹起键盘
-        binding.btnToolsSearch.setOnClickListener {
-            binding.etToolsSearch.requestFocus()
-            val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE)
-                    as InputMethodManager
-            imm.showSoftInput(binding.etToolsSearch, InputMethodManager.SHOW_IMPLICIT)
+        binding.btnShowAllTools.setOnClickListener {
+            val input = binding.etToolsSearch
+            input.text.clear()
+            input.clearFocus()
+            requireContext().getSystemService(InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(input.windowToken, 0)
+        }
+        binding.btnToolsClear.setOnClickListener { binding.etToolsSearch.text.clear() }
+        binding.etToolsSearch.setOnEditorActionListener { input, action, _ ->
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            input.clearFocus()
+            requireContext().getSystemService(InputMethodManager::class.java)
+                .hideSoftInputFromWindow(input.windowToken, 0)
+            true
         }
 
         // 顶栏头像：跳到「我的」页签
@@ -131,6 +162,7 @@ class ToolsFragment : Fragment() {
         // 绑定/解绑后会原地回到本页（View 不重建），登录态可能已变，重算一次列表。
         // 传当前搜索词：否则正在搜索时切出去回来，过滤会被静默清掉。
         val b = _binding ?: return
+        loadHighlights()
         refresh(b.etToolsSearch.text.toString())
     }
 
@@ -153,62 +185,121 @@ class ToolsFragment : Fragment() {
 
     // ── 数据 ────────────────────────────────────────────────────
 
-    private fun buildSections(): List<ToolSection> {
-        // 文案统一走 strings.xml（第一批：工具页分组与条目）
-        val ctx = requireContext()
-        return listOf(
-        ToolSection(ctx.getString(R.string.tools_section_academic), ToolSection.Style.ICON_GRID, listOf(
-            ToolItem("grades", ctx.getString(R.string.tools_grades), icon = R.drawable.ic_mtrl_assignment,
+    private fun buildSections() = listOf(
+        ToolSection(getString(R.string.tools_section_academic), ToolSection.Style.ICON_GRID, listOf(
+            ToolItem("grades", getString(R.string.tools_grades), icon = R.drawable.ic_mtrl_assignment,
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, GradeQueryActivity::class.java)) }),
-            ToolItem("exams", ctx.getString(R.string.tools_exams), icon = R.drawable.ic_mtrl_event_note,
+            ToolItem("exams", getString(R.string.tools_exams), icon = R.drawable.ic_mtrl_event_note,
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, ExamScheduleActivity::class.java)) }),
-            ToolItem("classroom", ctx.getString(R.string.tools_classroom), icon = R.drawable.ic_mtrl_meeting_room,
+            ToolItem("classroom", getString(R.string.tools_classroom), icon = R.drawable.ic_mtrl_meeting_room,
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, ClassroomQueryActivity::class.java)) }),
-            ToolItem("gpa", ctx.getString(R.string.tools_gpa), icon = R.drawable.ic_mtrl_chart,
+            ToolItem("gpa", getString(R.string.tools_gpa), icon = R.drawable.ic_mtrl_chart,
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, GpaActivity::class.java)) }),
             // 等级考试：唯一保留的「教务只读查询」入口（实测数据稳定、页面已验收）
-            ToolItem("level_exam", ctx.getString(R.string.tools_level_exam), icon = R.drawable.ic_mtrl_badge,
+            ToolItem("level_exam", getString(R.string.tools_level_exam), icon = R.drawable.ic_mtrl_badge,
                 onClick = { ctx -> ctx.startActivity(Intent(ctx, LevelExamActivity::class.java)) }),
         )),
         // 以下教务查询入口先关闭，功能代码与页面保留，等打磨完成后在 buildSections 里恢复即可：
         // 班级课表（ClassScheduleActivity）/ 选课核对（CourseSelectionActivity）/ 线上上课（OnlineLearningActivity）；
         // 字符串资源 tools_class_schedule / tools_selection / tools_online_course 未删除。
-        ToolSection(ctx.getString(R.string.tools_section_campus), ToolSection.Style.ICON_GRID, listOf(
-            ToolItem("library", ctx.getString(R.string.tools_library), icon = R.drawable.ic_mtrl_book),
-            ToolItem("campus_card", ctx.getString(R.string.tools_campus_card), icon = R.drawable.ic_mtrl_credit_card),
-            ToolItem("map", ctx.getString(R.string.tools_campus_map), icon = R.drawable.ic_mtrl_map),
-            ToolItem("dining", ctx.getString(R.string.tools_dining), icon = R.drawable.ic_mtrl_restaurant),
-        ), tint = ToolSection.Tint.SECONDARY),
-        ToolSection(ctx.getString(R.string.tools_section_study), ToolSection.Style.CARDS, listOf(
-            ToolItem("pomodoro", ctx.getString(R.string.tools_pomodoro), subtitle = ctx.getString(R.string.tools_pomodoro_sub), icon = R.drawable.ic_mtrl_timer),
-            ToolItem("notes", ctx.getString(R.string.tools_notes), subtitle = ctx.getString(R.string.tools_notes_sub), icon = R.drawable.ic_mtrl_note),
-            ToolItem("export", ctx.getString(R.string.tools_export), subtitle = ctx.getString(R.string.tools_export_sub),
-                icon = R.drawable.ic_mtrl_file_upload, wide = true,
-                onClick = { exportSchedule() }),
+        ToolSection(getString(R.string.tools_section_campus), ToolSection.Style.ICON_GRID, listOf(
+            ToolItem("library", getString(R.string.tools_library), icon = R.drawable.ic_mtrl_book),
+            ToolItem("campus_card", getString(R.string.tools_campus_card), icon = R.drawable.ic_mtrl_credit_card),
+            ToolItem("map", getString(R.string.tools_campus_map), icon = R.drawable.ic_mtrl_map),
+            ToolItem("dining", getString(R.string.tools_dining), icon = R.drawable.ic_mtrl_restaurant),
         )),
-        )
+        ToolSection(getString(R.string.tools_section_study), ToolSection.Style.CARDS, listOf(
+            ToolItem("pomodoro", getString(R.string.tools_pomodoro), subtitle = getString(R.string.tools_pomodoro_sub), icon = R.drawable.ic_mtrl_timer),
+            ToolItem("notes", getString(R.string.tools_notes), subtitle = getString(R.string.tools_notes_sub), icon = R.drawable.ic_mtrl_note),
+            exportTool,
+        )),
+    )
+
+    private val preferences get() = requireContext().getSharedPreferences("tools_layout", 0)
+    private var highlights = emptyList<ToolItem>()
+    private var refreshNumber = 0
+
+    private fun toolOrder() = preferences.getString("order", "").orEmpty().split(",").filter(String::isNotBlank)
+
+    private fun loadHighlights() {
+        val account = JwxtAuthManager.getBoundUsername()
+        val version = ++refreshNumber
+        highlights = emptyList()
+        if (account.isBlank() || !JwxtAuthManager.isBound()) return
+        val app = requireContext().applicationContext
+        val tools = buildSections().flatMap { it.items }.associateBy { it.id }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val db = com.cherry.wakeupschedule.model.AppDatabase.getInstance(app)
+            val count = db.gradeDao().getAllGrades().count { it.change.isNotBlank() }
+            val exams = db.examScheduleDao().getAllExams()
+            val next = ExamScheduleStats.focus(exams, System.currentTimeMillis())
+            val timeline = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.cherry.wakeupschedule.widget.NextCourseTimeline.resolve(app)
+            }
+            val remaining = timeline.todayCourses.count {
+                com.cherry.wakeupschedule.widget.CourseTimeUtils.getEndMinutes(app, it) > timeline.nowMinutes
+            }
+            val rooms = app.getSharedPreferences("room_preferences", 0).getStringSet("rooms", emptySet()).orEmpty()
+            if (version != refreshNumber || account != JwxtAuthManager.getBoundUsername()) return@launch
+            highlights = buildList {
+                if (count > 0) add(tools.getValue("grades").copy(title = "$count 条成绩动态", subtitle = "点按查看未读记录"))
+                if (next != null) add(tools.getValue("exams").copy(title = next.courseName,
+                    subtitle = ExamScheduleStats.countdown(next, System.currentTimeMillis()), onClick = { ctx ->
+                        ctx.startActivity(Intent(ctx, ExamScheduleActivity::class.java).putExtra("exam_term", next.semesterId))
+                    }))
+                if (remaining > 0) add(ToolItem("today", "今天还有 $remaining 门课", "查看课表",
+                    R.drawable.ic_mtrl_event_note, onClick = { goTab(R.id.nav_schedule) }))
+                if (rooms.isNotEmpty()) add(tools.getValue("classroom").copy(title = "收藏教室", subtitle = rooms.sorted().take(2).joinToString(" · ")))
+            }
+            refresh(binding.etToolsSearch.text.toString())
+        }
+    }
+
+    private fun arrange(from: String, to: String) {
+        if (from == to) return
+        val order = toolOrder().toMutableList()
+        buildSections().first().items.map { it.id }.forEach { if (it !in order) order.add(it) }
+        val index = order.indexOf(to)
+        if (index < 0 || !order.remove(from)) return
+        order.add(index.coerceAtMost(order.size), from)
+        preferences.edit().putString("order", order.joinToString(",")).apply()
+        refresh(binding.etToolsSearch.text.toString())
     }
 
     private fun refresh(query: String) {
         val q = query.trim()
-        // 教务一键导入：只在未绑定教务账号时作为引导位展示，绑定后整块移除
-        // （它不属于任何 ToolSection，所以移除后不会留下孤立的分组标题）
-        val feat = featured.takeIf {
-            !JwxtAuthManager.isBound() && (q.isEmpty() || it.matches(q))
-        }
-        val secs = buildSections()
-            .map { if (q.isEmpty()) it else it.copy(items = it.items.filter { item -> item.matches(q) }) }
+        // 已绑定时把导出提到头图。未绑定时仍可从学习工具导出本地课表。
+        val promoted = if (JwxtAuthManager.isBound()) exportTool else importTool
+        val feat = promoted.takeIf { q.isEmpty() || it.matches(q) }
+        val expanded = preferences.getBoolean("expanded", false)
+        val sections = buildSections()
+        val order = toolOrder()
+        val secs = sections
+            .map { section ->
+                section.copy(items = section.items.filter {
+                    it.id != promoted.id && (q.isEmpty() || it.matches(q)) &&
+                        (expanded || q.isNotEmpty() || !it.isComingSoon)
+                }.sortedBy { order.indexOf(it.id).takeIf { pos -> pos >= 0 } ?: Int.MAX_VALUE })
+            }
             .filter { it.items.isNotEmpty() }
 
         val rows = mutableListOf<ToolsRow>()
         feat?.let { rows += ToolsRow.Featured(it) }
+        if (q.isEmpty() && highlights.isNotEmpty()) rows += ToolsRow.CardGrid(highlights)
         secs.forEach {
-            rows += ToolsRow.SectionTitle(it.title)
+            val hint = if (q.isEmpty() && it.title == sections.first().title) " · 长按拖动排序" else ""
+            rows += ToolsRow.SectionTitle(it.title + hint)
             when (it.style) {
-                ToolSection.Style.ICON_GRID -> rows += ToolsRow.IconGrid(it.items, it.tint)
+                ToolSection.Style.ICON_GRID -> rows += ToolsRow.IconGrid(it.items)
                 ToolSection.Style.CARDS -> rows += ToolsRow.CardGrid(it.items)
             }
         }
+        if (q.isEmpty()) rows += ToolsRow.CardGrid(listOf(ToolItem("collapse",
+            if (expanded) "收起未开放工具" else "查看未开放工具", icon = R.drawable.ic_mtrl_swap_horiz, wide = true,
+            onClick = {
+                preferences.edit().putBoolean("expanded", !expanded).apply()
+                refresh("")
+            })))
         adapter.render(rows)
         playCardEntranceIfNeeded()
 
@@ -241,27 +332,7 @@ class ToolsFragment : Fragment() {
         if (emptyView.visibility == View.VISIBLE) return
         emptyView.visibility = View.VISIBLE
         if (!Motion.enabled()) return
-        val icon = emptyView.getChildAt(0) ?: return
-        val text = emptyView.getChildAt(1) ?: return
-        icon.animate().cancel()
-        icon.scaleX = 0.8f
-        icon.scaleY = 0.8f
-        icon.animate()
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(Motion.ENTRANCE)
-            .setInterpolator(Motion.spring)
-            .start()
-        text.animate().cancel()
-        text.alpha = 0f
-        text.translationY = Motion.dp(text, 8f)
-        text.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setStartDelay(40L)
-            .setDuration(Motion.ENTRANCE)
-            .setInterpolator(Motion.standard)
-            .start()
+        Motion.stagger((0 until emptyView.childCount).map { emptyView.getChildAt(it) }, fromY = 8f)
     }
 
     // ── 课表导出 ────────────────────────────────────────────────

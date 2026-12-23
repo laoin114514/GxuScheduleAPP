@@ -3,13 +3,13 @@ package com.cherry.wakeupschedule.ui.screen.export
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.View.MeasureSpec
 import com.cherry.wakeupschedule.service.CourseDataManager
 import com.cherry.wakeupschedule.service.SettingsManager
 import com.cherry.wakeupschedule.ui.adapter.WeekPagerAdapter
 import com.cherry.wakeupschedule.ui.theme.PageBackground
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import java.util.Calendar
 
 /**
@@ -74,10 +74,7 @@ object ScheduleExportRenderer {
         val canvas = Canvas(bitmap)
 
         // 页面渐变底：与课表页一致（根布局背景透明，渐变由页面容器提供）
-        GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(PageBackground.topColor(context), PageBackground.bottomColor(context))
-        ).apply {
+        PageBackground.scheduleGradient(ThemeManager.currentPalette(context)).apply {
             setBounds(0, 0, width, height)
             draw(canvas)
         }

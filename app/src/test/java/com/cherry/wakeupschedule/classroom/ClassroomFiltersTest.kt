@@ -184,7 +184,7 @@ class ClassroomFiltersTest {
     fun `查教室空结果文案区分占用与不存在`() {
         val slot = "第13周 周三 第3-4节"
         val occupied = classroomEmptyMessage("东10A-101", slot, matchedRooms = 3)
-        assertTrue(occupied.contains("都被占用"))
+        assertTrue(occupied.contains("均未查到空闲安排"))
         assertTrue(occupied.contains("东10A-101"))
         val notFound = classroomEmptyMessage("不存在的教室", slot, matchedRooms = 0)
         assertTrue(notFound.contains("未找到"))
@@ -228,5 +228,11 @@ class ClassroomFiltersTest {
     @Test
     fun `全部加载完成页脚文案`() {
         assertEquals("已显示全部 9 间", allLoadedText(9))
+    }
+
+    @Test fun relativeTimeBounds() {
+        val preset = com.cherry.wakeupschedule.ui.screen.classroom.RoomShortcut.TWO_HOURS
+        assertEquals(600..720, preset.range(600))
+        assertEquals(null, preset.range(1320))
     }
 }

@@ -12,8 +12,6 @@ data class ToolItem(
     val title: String,
     val subtitle: String? = null,
     @DrawableRes val icon: Int,
-    /** 推荐卡角标文案，如「推荐」/「NEW」 */
-    val badge: String? = null,
     /** 大卡分组里是否通栏（横排布局） */
     val wide: Boolean = false,
     /** 非空时点击执行真实跳转；空则占位提示 */
@@ -23,26 +21,32 @@ data class ToolItem(
     val isComingSoon: Boolean get() = onClick == null
 
     fun matches(query: String): Boolean =
+        when (id) {
+            "grades" -> "查分 挂科 分数 成绩单"
+            "exams" -> "考场 考试时间 提醒 日历"
+            "classroom" -> "自习 空教室 座位"
+            "gpa" -> "GPA 平均分 学业分析 期末反推"
+            "level_exam" -> "四六级 四级 六级 CET 等级"
+            "export" -> "分享 保存课表 导出图片"
+            else -> ""
+        }.contains(query, ignoreCase = true) ||
         title.contains(query, ignoreCase = true) ||
                 (subtitle?.contains(query, ignoreCase = true) ?: false)
 }
 
-/** 工具分组：图标网格（4 列）或大卡（双列） */
+/** 工具分组：图标网格或大卡（双列） */
 data class ToolSection(
     val title: String,
     val style: Style,
     val items: List<ToolItem>,
-    /** 图标盒底色方案：学业服务用主色系，校园生活用次色系 */
-    val tint: Tint = Tint.PRIMARY,
 ) {
     enum class Style { ICON_GRID, CARDS }
-    enum class Tint { PRIMARY, SECONDARY }
 }
 
 /** 工具页内容行（扁平化后的 RecyclerView 行） */
 sealed class ToolsRow {
     data class Featured(val item: ToolItem) : ToolsRow()
     data class SectionTitle(val title: String) : ToolsRow()
-    data class IconGrid(val items: List<ToolItem>, val tint: ToolSection.Tint) : ToolsRow()
+    data class IconGrid(val items: List<ToolItem>) : ToolsRow()
     data class CardGrid(val items: List<ToolItem>) : ToolsRow()
 }

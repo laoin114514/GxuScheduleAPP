@@ -62,12 +62,12 @@
             app:tint="?attr/colorOnSurfaceVariant" />
     </FrameLayout>
 
-    <androidx.core.widget.NestedScrollView
+    <com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView
         android:id="@+id/scroll_appearance"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:overScrollMode="never"
+        android:overScrollMode="always"
         android:scrollbars="none">
 
         <LinearLayout
@@ -82,6 +82,6 @@
 
         </LinearLayout>
 
-    </androidx.core.widget.NestedScrollView>
+    </com.cherry.wakeupschedule.ui.widget.BouncyNestedScrollView>
 
 </LinearLayout>

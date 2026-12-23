@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -23,7 +22,7 @@ import java.util.Calendar
  * - 各实例内容一致，一份 RemoteViews 批量下发；实例 id 走进程内缓存，不再每次 getAppWidgetIds；
  * - 15 分钟周期闹钟挂上后不再重复 set（原先每次刷新都会重设），下课闹钟按目标时刻去重。
  */
-class ScheduleWidgetProvider : AppWidgetProvider() {
+class ScheduleWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.ACTION_REFRESH"
@@ -109,9 +108,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         if (appWidgetIds.isNotEmpty()) {
             // 各实例内容完全一致：只构建一份 RemoteViews，一次 IPC 批量下发
             val views = RemoteViews(context.packageName, R.layout.widget_today_schedule)
+            views.setTextColor(R.id.tv_widget_day, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             updateWidgetContent(context, views)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            appWidgetManager.submitStyled(context, appWidgetIds, views)
 
             // 仅当列表可见内容可能变化时才通知 ListView 重载（每次都通知会重置滚动条，导致右侧滑动条持续闪烁）
             val signature = computeListSignature(context)
@@ -261,7 +261,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             }
             val weekLabel = arrayOf("", "周一", "周二", "周三", "周四", "周五", "周六", "周日")[dayOfWeek]
             views.setTextViewText(R.id.tv_widget_header, "今日课程 · $todayCount 门")
-            views.setTextViewText(R.id.tv_widget_day, weekLabel)
+            views.setTextViewText(R.id.tv_widget_day, if (currentWeek > 0) weekLabel else SemesterWeek.label(currentWeek))
 
             // 绑定 ListView 到 RemoteViewsService，显示完整今日课程列表（含已结束，标注状态）
             // 使用 data Uri 让系统识别为唯一绑定

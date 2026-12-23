@@ -1,0 +1,9 @@
+<resources>
+    <color name="campus_sun">#FFD789</color>
+    <color name="campus_cloud">#E6FFFFFF</color>
+    <color name="campus_hills">#76BCCA</color>
+    <color name="campus_walls">#FFF4DD</color>
+    <color name="campus_clock">#FFFDF4</color>
+    <color name="campus_trees">#68BBA3</color>
+    <color name="campus_shade">#459990</color>
+</resources>

@@ -1,12 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 今日课程概览组件（官网「桌面小组件专区」2×2 款）：
      头部「今日课程 · N 门 | 周X」+ 状态卡片课程列表（已上完/进行中/下一节/未开始） -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_backplate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_card" />
+
+<LinearLayout
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_widget_card"
     android:padding="10dp">
 
     <!-- 头部：左固定标签 + 右周X（与 4×2 变体同构） -->
@@ -71,3 +82,4 @@
         android:visibility="gone" />
 
 </LinearLayout>
+</FrameLayout>

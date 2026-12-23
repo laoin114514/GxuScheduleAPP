@@ -53,6 +53,7 @@ class SplashActivity : BaseActivity() {
      * 注册系统 Splash 退场动画：系统大图标缩放缓出的同时，启动品牌入场动画，
      * 两者在 200ms 内交叉淡化。
      */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
     private fun installSystemSplashExit() {
         try {
             getSplashScreen().setOnExitAnimationListener { splashView ->
@@ -84,7 +85,7 @@ class SplashActivity : BaseActivity() {
         playEntrance()
         // 以真正开始播放入场为起点计时，避免自定义动画还没播完就被切走
         handler.removeCallbacks(navigateRunnable)
-        handler.postDelayed(navigateRunnable, SPLASH_DURATION_MS)
+        handler.postDelayed(navigateRunnable, if (Motion.enabled()) SPLASH_DURATION_MS else 0L)
     }
 
     /** 品牌入场：图标回弹放大 → 名称上浮 → 副标题上浮，总时长约 400ms */

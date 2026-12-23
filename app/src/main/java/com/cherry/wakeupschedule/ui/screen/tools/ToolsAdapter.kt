@@ -1,11 +1,12 @@
 package com.cherry.wakeupschedule.ui.screen.tools
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -18,12 +19,13 @@ import androidx.recyclerview.widget.RecyclerView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 
 /**
- * 工具页列表适配器：推荐大卡 + 分组标题 + 4 列图标网格 / 双列大卡。
+ * 工具页列表适配器：推荐大卡 + 分组标题 + 自适应图标网格 / 双列大卡。
  * 行视图全部代码构建（与 WeekPagerAdapter 同一风格），颜色走主题属性。
  */
-class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
+class ToolsAdapter(private val arrange: (String, String) -> Unit) : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
 
     private var rows: List<ToolsRow> = emptyList()
 
@@ -33,7 +35,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
     }
 
     /**
-     * 首次进入工具页时的卡片入场：卡片行按 34ms 步进上浮淡入（封顶 10 项），
+     * 首次进入工具页时的卡片入场：卡片行依次上浮淡入，
      * 卡内图标随后轻微 pop；分组标题行不参与入场。
      *
      * 由页面在数据落位、RecyclerView 完成布局后调用；同一屏只播一次，
@@ -41,6 +43,8 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
      */
     fun playEntrance(recyclerView: RecyclerView) {
         if (!Motion.enabled()) return
+        // 入场动画被列表回收流程取消时，缓存视图重新挂载可能残留 alpha=0/位移，挂守卫兜底
+        Motion.guardEntranceRecycling(recyclerView)
         recyclerView.post {
             if (!recyclerView.isAttachedToWindow) return@post
             var cardIndex = 0
@@ -55,7 +59,8 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                     rowView,
                     delay = delay,
                     duration = Motion.ENTRANCE,
-                    fromY = 10f
+                    fromAlpha = 0.6f,
+                    fromY = 8f
                 )
                 // 图标随卡片轻微 pop：只动缩放，保留「占位项」原本的低透明度
                 iconViews(rowView).forEachIndexed { iconIndex, icon ->
@@ -134,7 +139,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
     private fun buildHero(ctx: Context): FrameLayout {
         return FrameLayout(ctx).apply {
             layoutParams = RecyclerView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 150)
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 setMargins(dp(ctx, 20), dp(ctx, 6), dp(ctx, 20), dp(ctx, 4))
             }
@@ -146,8 +151,8 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
         return TextView(ctx).apply {
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(dp(ctx, 24), dp(ctx, 24), dp(ctx, 20), dp(ctx, 10)) }
-            setTextSizeRes(R.dimen.text_title)
+            ).apply { setMargins(dp(ctx, 22), dp(ctx, 18), dp(ctx, 20), dp(ctx, 10)) }
+            setTextSizeRes(R.dimen.text_subtitle)
             setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(attr(ctx, com.google.android.material.R.attr.colorOnSurface))
         }
@@ -159,9 +164,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(dp(ctx, 20), 0, dp(ctx, 20), 0) }
             radius = dp(ctx, 24).toFloat()
-            cardElevation = dp(ctx, 1).toFloat()
+            cardElevation = 0f
             strokeWidth = 0
-            setCardBackgroundColor(attr(ctx, com.google.android.material.R.attr.colorSurfaceContainerLowest))
+            setCardBackgroundColor(attr(ctx, com.cherry.wakeupschedule.R.attr.appPanelColor))
             // 内容在 bind 时按条目数重建
         }
     }
@@ -179,7 +184,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
             orientation = LinearLayout.VERTICAL
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(dp(ctx, 16), 0, dp(ctx, 16), 0) }
+            ).apply { setMargins(dp(ctx, 14), 0, dp(ctx, 14), 0) }
         }
     }
 
@@ -189,74 +194,52 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
         val ctx = hero.context
         hero.removeAllViews()
 
-        val primary = attr(ctx, com.google.android.material.R.attr.colorPrimary)
-        val onPrimary = attr(ctx, com.google.android.material.R.attr.colorOnPrimary)
-        hero.background = GradientDrawable(
+        val palette = ThemeManager.currentPalette(ctx)
+        val banner = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                ColorUtils.blendARGB(primary, Color.WHITE, 0.10f),
-                primary,
-                ColorUtils.blendARGB(primary, Color.BLACK, 0.30f)
-            )
+            intArrayOf(palette.primaryContainer, ColorUtils.blendARGB(palette.primaryContainer, palette.primary, 0.16f))
         ).apply { cornerRadius = dp(ctx, 24).toFloat() }
+        hero.background = banner
+        hero.foreground = RippleDrawable(
+            ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.primary, 38)),
+            null, roundedMask(ctx, 24)
+        )
+        val config = ctx.resources.configuration
+        val artWidth = minOf(config.screenWidthDp * 0.4f,
+            config.screenWidthDp - 60 - 154 * config.fontScale).toInt().coerceIn(76, 180)
+        hero.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.art_campus)
+            scaleType = ImageView.ScaleType.FIT_END
+        }, FrameLayout.LayoutParams(dp(ctx, artWidth), dp(ctx, 108), Gravity.END or Gravity.BOTTOM))
 
         val content = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START
-            ).apply { setMargins(dp(ctx, 20), 0, 0, dp(ctx, 18)) }
-
-            if (!item.badge.isNullOrBlank()) {
-                addView(TextView(ctx).apply {
-                    text = item.badge
-                    setTextSizeRes(R.dimen.text_label)
-                    setTypeface(Typeface.DEFAULT_BOLD)
-                    setTextColor(onPrimary)
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(ctx, 99).toFloat()
-                        setColor(0x33FFFFFF)
-                    }
-                    setPadding(dp(ctx, 10), dp(ctx, 3), dp(ctx, 10), dp(ctx, 4))
-                }, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ))
-            }
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(ctx, 116)
+            setPadding(dp(ctx, 18), dp(ctx, 14), dp(ctx, artWidth), dp(ctx, 14))
             addView(TextView(ctx).apply {
                 text = item.title
                 setTextSizeRes(R.dimen.text_headline)
-                setTypeface(Typeface.DEFAULT_BOLD)
-                setTextColor(onPrimary)
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(ctx, 8) })
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.onPrimaryContainer)
+            })
             addView(TextView(ctx).apply {
-                text = item.subtitle ?: ""
+                text = item.subtitle
                 setTextSizeRes(R.dimen.text_caption)
-                setTextColor(ColorUtils.setAlphaComponent(onPrimary, 204))
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(ctx, 3) })
+                setTextColor(palette.onPrimaryContainer)
+                setPadding(0, dp(ctx, 4), 0, dp(ctx, 10))
+            })
+            addView(ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_mtrl_arrow_forward)
+                setColorFilter(palette.onPrimary)
+                background = GradientDrawable().apply {
+                    setColor(palette.primary)
+                    cornerRadius = dp(ctx, 16).toFloat()
+                }
+                setPadding(0, dp(ctx, 3), 0, dp(ctx, 3))
+            }, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 24)))
         }
         hero.addView(content)
-
-        val arrow = FrameLayout(ctx).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40),
-                Gravity.BOTTOM or Gravity.END
-            ).apply { setMargins(0, 0, dp(ctx, 16), dp(ctx, 18)) }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0x33FFFFFF)
-            }
-            addView(ImageView(ctx).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20), Gravity.CENTER)
-                setImageResource(R.drawable.ic_mtrl_arrow_forward)
-                setColorFilter(onPrimary)
-            })
-        }
-        hero.addView(arrow)
-
-        bindHeroPress(hero)
         hero.setOnClickListener { handleClick(it, item) }
     }
 
@@ -264,33 +247,40 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
         val ctx = card.context
         card.removeAllViews()
 
-        val (boxColor, iconColor) = when (row.tint) {
-            ToolSection.Tint.PRIMARY ->
-                attr(ctx, com.google.android.material.R.attr.colorSurfaceContainerHigh) to
-                        attr(ctx, com.google.android.material.R.attr.colorPrimary)
-            ToolSection.Tint.SECONDARY ->
-                attr(ctx, com.google.android.material.R.attr.colorSecondaryContainer) to
-                        attr(ctx, com.google.android.material.R.attr.colorOnSecondaryContainer)
-        }
-
-        val grid = android.widget.GridLayout(ctx).apply {
-            columnCount = 4
+        val palette = ThemeManager.currentPalette(ctx)
+        val grid = com.cherry.wakeupschedule.ui.widget.BalancedGrid(ctx).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, dp(ctx, 16), 0, dp(ctx, 16)) }
+            ).apply { setMargins(0, dp(ctx, 12), 0, dp(ctx, 12)) }
         }
-
         row.items.forEach { item ->
+            val baseAccent = when (item.id) {
+                "grades" -> palette.primary
+                "exams" -> 0xFFEF8246.toInt()
+                "classroom" -> 0xFF15A386.toInt()
+                "gpa" -> 0xFF916ADC.toInt()
+                "level_exam" -> 0xFFE95D8C.toInt()
+                else -> palette.secondary
+            }
+            val accent = ColorUtils.blendARGB(baseAccent, palette.primary, if (palette.isDark) 0.22f else 0.14f)
+            val boxColor = ColorUtils.blendARGB(palette.surface, accent, if (palette.isDark) 0.28f else 0.13f)
+            val iconColor = palette.labelInk(ColorUtils.blendARGB(accent, palette.onSurface, if (palette.isDark) 0.45f else 0.15f), boxColor, 3.0)
             val cell = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                layoutParams = android.widget.GridLayout.LayoutParams(
-                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f),
-                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
-                ).apply { setMargins(0, dp(ctx, 6), 0, dp(ctx, 6)) }
+                // 列表内不做按压缩放（起滑会「粘」），用圆角水波纹表达按压
+                foreground = RippleDrawable(
+                    ColorStateList.valueOf(
+                        ColorUtils.setAlphaComponent(
+                            attr(ctx, com.google.android.material.R.attr.colorOnSurface), 0x1F
+                        )
+                    ),
+                    null,
+                    roundedMask(ctx, 16)
+                )
 
                 val box = FrameLayout(ctx).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48))
+                    layoutParams = LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 44))
                     background = GradientDrawable().apply {
                         cornerRadius = dp(ctx, 14).toFloat()
                         setColor(boxColor)
@@ -306,7 +296,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 addView(box)
                 addView(TextView(ctx).apply {
                     text = item.title
-                    setTextSizeRes(R.dimen.text_label)
+                    setTextSizeRes(R.dimen.text_caption)
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                     setTextColor(attr(ctx, com.google.android.material.R.attr.colorOnSurfaceVariant))
@@ -314,8 +304,23 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(ctx, 7) })
 
-                Motion.press(this)
                 setOnClickListener { handleClick(it, item) }
+                if (!item.isComingSoon && item.id != "export") {
+                    setOnLongClickListener {
+                        it.startDragAndDrop(android.content.ClipData.newPlainText("工具", item.id),
+                            View.DragShadowBuilder(it), item, 0)
+                    }
+                    setOnDragListener { view, event ->
+                        val source = event.localState as? ToolItem ?: return@setOnDragListener false
+                        when (event.action) {
+                            android.view.DragEvent.ACTION_DRAG_ENTERED -> view.alpha = .55f
+                            android.view.DragEvent.ACTION_DRAG_EXITED,
+                            android.view.DragEvent.ACTION_DRAG_ENDED -> view.alpha = 1f
+                            android.view.DragEvent.ACTION_DROP -> view.post { arrange(source.id, item.id) }
+                        }
+                        true
+                    }
+                }
             }
             grid.addView(cell)
         }
@@ -328,17 +333,19 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
 
         val circleColor = attr(ctx, com.google.android.material.R.attr.colorSecondaryContainer)
         val onCircleColor = attr(ctx, com.google.android.material.R.attr.colorOnSecondaryContainer)
-        val outlineColor = attr(ctx, com.google.android.material.R.attr.colorOutline)
+        val outlineColor = attr(ctx, com.google.android.material.R.attr.colorOnSurfaceVariant)
 
         var currentRow: LinearLayout? = null
         var cardsInRow = 0
+        val config = ctx.resources.configuration
+        val singleColumn = config.screenWidthDp < 340 * config.fontScale
 
         items.forEach { item ->
             val card = com.google.android.material.card.MaterialCardView(ctx).apply {
                 radius = dp(ctx, 20).toFloat()
-                cardElevation = dp(ctx, 1).toFloat()
+                cardElevation = 0f
                 strokeWidth = 0
-                setCardBackgroundColor(attr(ctx, com.google.android.material.R.attr.colorSurfaceContainerLowest))
+                setCardBackgroundColor(attr(ctx, com.cherry.wakeupschedule.R.attr.appPanelColor))
             }
 
             val iconCircle = FrameLayout(ctx).apply {
@@ -359,8 +366,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
             val textCol = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 // 标题行：标题 +（占位功能）「即将上线」小胶囊
+                val stackBadge = config.screenWidthDp < 300 * config.fontScale
                 val titleRow = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
+                    orientation = if (stackBadge) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 titleRow.addView(TextView(ctx).apply {
@@ -384,7 +392,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                     }, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = dp(ctx, 6) })
+                    ).apply {
+                        if (stackBadge) topMargin = dp(ctx, 4) else marginStart = dp(ctx, 6)
+                    })
                 }
                 addView(titleRow, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -392,7 +402,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 if (!item.subtitle.isNullOrBlank()) {
                     addView(TextView(ctx).apply {
                         text = item.subtitle
-                        setTextSizeRes(R.dimen.text_label)
+                        setTextSizeRes(R.dimen.text_caption)
                         setTextColor(outlineColor)
                     }, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -400,7 +410,7 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 }
             }
 
-            if (item.wide) {
+            if (item.wide || singleColumn) {
                 val row = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -423,10 +433,9 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
                 card.addView(col)
             }
 
-            Motion.press(card)
             card.setOnClickListener { handleClick(it, item) }
 
-            if (item.wide) {
+            if (item.wide || singleColumn) {
                 // 通栏卡：独占一行（前面若有半行，先把那半行封口）
                 currentRow?.let { (grid as LinearLayout).addView(it) }
                 currentRow = null
@@ -460,24 +469,6 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
         currentRow?.let { (grid as LinearLayout).addView(it) }
     }
 
-    /**
-     * 推荐大卡的按压反馈。
-     *
-     * 这张卡同时有入场动画与按压缩放，两者都走 ViewPropertyAnimator：
-     * 入场没播完就被按下时，按压缩放会 cancel 掉入场动画，把透明度/位移卡在中间。
-     * 这里在按下瞬间先把入场落到终态，只保留按压缩放。
-     */
-    private fun bindHeroPress(hero: View) {
-        val press = Motion.press(hero)
-        hero.setOnTouchListener { view, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                view.alpha = 1f
-                view.translationY = 0f
-            }
-            press.onTouch(view, event)
-        }
-    }
-
     // ── 工具方法 ────────────────────────────────────────────────
 
     /** 已配置跳转的工具直接执行；未配置的以「敬请期待」占位 */
@@ -497,6 +488,12 @@ class ToolsAdapter : RecyclerView.Adapter<ToolsAdapter.RowViewHolder>() {
     }
 
     private fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
+
+    /** 圆角矩形遮罩：给 RippleDrawable 限出水波纹形状 */
+    private fun roundedMask(ctx: Context, radiusDp: Int) = GradientDrawable().apply {
+        setColor(Color.WHITE)
+        cornerRadius = dp(ctx, radiusDp).toFloat()
+    }
 
     class RowViewHolder(itemView: View, val viewType: Int) : RecyclerView.ViewHolder(itemView)
 

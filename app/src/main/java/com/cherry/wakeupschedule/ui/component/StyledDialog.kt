@@ -11,7 +11,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.view.WindowManager
+import android.widget.EditText
+import androidx.core.view.descendants
+import androidx.core.view.SoftwareKeyboardControllerCompat
 import android.widget.TextView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.feedback.AppToast
@@ -127,9 +130,12 @@ class StyledDialog private constructor(
     private fun setupWindow() {
         window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
-            val width = (context.resources.displayMetrics.widthPixels * 0.85).toInt()
+            // 让系统为输入法缩小正文，按钮留在可见区域。
+            clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            val width = context.resources.displayMetrics.widthPixels - dp2px(32)
             setLayout(
-                minOf(width, dp2px(360)),
+                minOf(width, dp2px(400)),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
@@ -172,13 +178,7 @@ class StyledDialog private constructor(
     private fun setupItems() {
         if (config.items.isNullOrEmpty()) return
 
-        val svItems = findViewById<ScrollView>(R.id.sv_items)
         val llItems = findViewById<LinearLayout>(R.id.ll_items)
-        svItems.visibility = View.VISIBLE
-
-        val maxVisible = 6
-        val itemHeight = dp2px(48)
-
         config.items.forEachIndexed { index, label ->
             val row = createItemRow(label)
             row.setOnClickListener {
@@ -187,12 +187,6 @@ class StyledDialog private constructor(
             }
             llItems.addView(row)
         }
-
-        if (config.items.size > maxVisible) {
-            svItems.layoutParams = (svItems.layoutParams as LinearLayout.LayoutParams).apply {
-                height = maxVisible * itemHeight
-            }
-        }
     }
 
     private fun createItemRow(label: String): LinearLayout {
@@ -200,19 +194,30 @@ class StyledDialog private constructor(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp2px(48)
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp2px(16), 0, dp2px(16), 0)
+            minimumHeight = dp2px(48)
+            setPadding(dp2px(16), dp2px(6), dp2px(16), dp2px(6))
 
-            val tv = TextView(context).apply {
-                text = label
+            val ripple = TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+            setBackgroundResource(ripple.resourceId)
+            isFocusable = true
+            val lines = label.split('\n', limit = 2)
+            val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            column.addView(TextView(context).apply {
+                text = lines.first()
                 setTextSizeRes(R.dimen.text_body)
                 setTextColor(onSurfaceColor())
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                )
-            }
-            addView(tv)
+            })
+            if (lines.size > 1) column.addView(TextView(context).apply {
+                text = lines.last()
+                setPadding(0, dp2px(4), 0, dp2px(4))
+                setLineSpacing(0f, 1.2f)
+                setTextSizeRes(R.dimen.text_body_small)
+                setTextColor(onSurfaceVariantColor())
+            })
+            addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
             // 右箭头提示可点击
             val arrow = TextView(context).apply {
@@ -236,6 +241,19 @@ class StyledDialog private constructor(
         val flCustom = findViewById<FrameLayout>(R.id.fl_custom)
         flCustom.visibility = View.VISIBLE
         flCustom.addView(config.customView)
+        flCustom.descendants.filterIsInstance<EditText>().forEach { it.useDialogKeyboard() }
+        val editor = config.initialFocus ?: return
+        if (editor.requestFocus()) pendingInput = editor
+    }
+
+    private var pendingInput: EditText? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        val editor = pendingInput ?: return
+        pendingInput = null
+        if (editor.hasFocus()) SoftwareKeyboardControllerCompat(editor).show()
     }
 
     // ── Buttons ─────────────────────────────────────────
@@ -408,6 +426,7 @@ class StyledDialog private constructor(
         private var items: List<String>? = null
         private var onItemClick: ((Int) -> Unit)? = null
         private var customView: View? = null
+        private var initialFocus: EditText? = null
         private var positiveText: String? = null
         private var positiveAction: (() -> Unit)? = null
         private var positiveValidate: (() -> Boolean)? = null
@@ -427,7 +446,11 @@ class StyledDialog private constructor(
             items = array.toList()
             onItemClick = onClick
         }
-        fun view(v: View) = apply { customView = v }
+        /** 单独的输入框默认自动聚焦，复合表单可指定首个输入框。 */
+        fun view(v: View, focus: EditText? = v as? EditText) = apply {
+            customView = v
+            initialFocus = focus
+        }
         /**
          * 主按钮。[validate] 返回 false 时不关闭弹窗（用于表单校验：
          * 以前校验失败也会无条件 dismiss，用户看不到错误提示，只觉得"点了没反应"）。
@@ -465,6 +488,7 @@ class StyledDialog private constructor(
                 items = items,
                 onItemClick = onItemClick,
                 customView = customView,
+                initialFocus = initialFocus,
                 positiveText = positiveText,
                 positiveAction = positiveAction,
                 positiveValidate = positiveValidate,
@@ -495,6 +519,7 @@ internal data class DialogConfig(
     val items: List<String>?,
     val onItemClick: ((Int) -> Unit)?,
     val customView: View?,
+    val initialFocus: EditText?,
     val positiveText: String?,
     val positiveAction: (() -> Unit)?,
     val positiveValidate: (() -> Boolean)? = null,
@@ -505,3 +530,8 @@ internal data class DialogConfig(
     val hasAnyButton: Boolean,
     val isDanger: Boolean = false
 )
+
+/** 与 XML 输入框一致，避免触控笔模式替代软键盘。动态新增的输入框也要设置。 */
+internal fun EditText.useDialogKeyboard() {
+    if (android.os.Build.VERSION.SDK_INT >= 33) setAutoHandwritingEnabled(false)
+}

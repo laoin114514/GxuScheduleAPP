@@ -198,4 +198,16 @@ class GradeStatsTest {
         assertNull(GradeStats.formatCreditValue(grade(credits = "")))
         assertNull(GradeStats.formatCreditValue(grade(credits = "学分未知")))
     }
+
+    @Test fun searchKeepsAttemptsAndUnknownNature() {
+        val a = GradeEntity(semesterId = 1, courseName = "Java", teacherName = "李老师", percentageScore = "70")
+        val b = a.copy(semesterId = 2, examNature = "补考", credits = "3")
+        assertTrue(GradeStats.isPassed(a))
+        assertFalse(GradeStats.isRequired(a))
+        assertEquals(listOf(b), GradeStats.search(listOf(a,b), " 李 ", GradeFilter.OTHER, ExamFilter.MAKEUP))
+        assertEquals(listOf(a,b), GradeStats.search(listOf(a,b), "java", GradeFilter.ALL, ExamFilter.ALL))
+        assertEquals(listOf(b,a), GradeStats.sort(listOf(a,b), false, GradeOrder.CREDIT))
+        assertEquals(24.0 to 49.0, GradeStats.contributions("80","30","70","70"))
+        assertEquals(null, GradeStats.contributions("80","30","70","60"))
+    }
 }

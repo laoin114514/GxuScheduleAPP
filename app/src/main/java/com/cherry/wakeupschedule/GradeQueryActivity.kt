@@ -1,7 +1,8 @@
 package com.cherry.wakeupschedule
 
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import com.cherry.wakeupschedule.ui.screen.grade.GradeExport
+import com.cherry.wakeupschedule.ui.screen.grade.GradeShare
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -15,6 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.cherry.wakeupschedule.model.GradeEntity
 import com.cherry.wakeupschedule.model.SemesterEntity
+import com.cherry.wakeupschedule.service.GradeDetails
 import com.cherry.wakeupschedule.service.GradeDataManager
 import com.cherry.wakeupschedule.service.GradeImportService
 import com.cherry.wakeupschedule.service.JwxtAuthManager
@@ -25,16 +27,21 @@ import com.cherry.wakeupschedule.ui.component.themeColor
 import com.cherry.wakeupschedule.ui.screen.grade.GradeAdapter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeDetailDialog
 import com.cherry.wakeupschedule.ui.motion.Motion
+import androidx.core.widget.doAfterTextChanged
+import com.cherry.wakeupschedule.ui.screen.grade.GradeOrder
+import com.cherry.wakeupschedule.ui.screen.grade.ExamFilter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeFilter
 import com.cherry.wakeupschedule.ui.screen.grade.GradeStats
 import com.cherry.wakeupschedule.ui.screen.grade.GradeSummary
+import com.cherry.wakeupschedule.ui.component.StyledDialog
+import com.cherry.wakeupschedule.ui.component.DialogDetails
+import com.cherry.wakeupschedule.ui.screen.grade.breakdown
 import com.cherry.wakeupschedule.ui.component.PageStatusController
 import com.cherry.wakeupschedule.ui.component.SemesterExpandPicker
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
 import com.google.android.material.appbar.MaterialToolbar
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * 成绩查询页。
@@ -58,6 +65,14 @@ class GradeQueryActivity : BaseActivity() {
     private lateinit var btnQuery: View
 
     private var currentFilter = GradeFilter.ALL
+    private var allTerms = false
+    private var hidden = false
+    private var query = ""
+    private var exam = ExamFilter.ALL
+    private var order = GradeOrder.SCORE
+    private var generation = 0L
+    private var lastSyncTime: Long? = null
+    private var querying = false
     private var sortDescending = true
 
     /** 当前学期全量成绩（不筛选），用于汇总 */
@@ -105,12 +120,17 @@ class GradeQueryActivity : BaseActivity() {
             actionView = findViewById(R.id.tv_status_action),
             listView = recycler,
             onLoadingChanged = { loading ->
-                btnQuery.isEnabled = !loading
+                btnQuery.isEnabled = !loading && !querying && !allTerms
             },
             loadingDimView = btnQuery
         )
 
-        adapter = GradeAdapter { showDetail(it) }
+        hidden = getPreferences(MODE_PRIVATE).getBoolean("hideScores", false)
+        adapter = GradeAdapter { if (hidden) toast("请先显示成绩") else showDetail(it) }
+        findViewById<TextView>(R.id.grade_search).doAfterTextChanged {
+            query = it.toString()
+            if (!querying && semesterGrades.isNotEmpty()) display()
+        }
         recycler.layoutManager = LinearLayoutManager(this)
         recycler.adapter = adapter
 
@@ -128,11 +148,6 @@ class GradeQueryActivity : BaseActivity() {
             picker.collapse()
         }
 
-        btnQuery.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
-        }
         btnQuery.setOnClickListener { querySelectedSemester() }
 
         buildFilterChips()
@@ -153,6 +168,10 @@ class GradeQueryActivity : BaseActivity() {
         }
 
         lifecycleScope.launch {
+            val courses = com.cherry.wakeupschedule.model.AppDatabase.getInstance(this@GradeQueryActivity)
+                .courseDao().getAllCourses()
+            adapter.courseColors = courses.groupBy { it.semesterId to it.name }
+                .mapValues { (_, entries) -> entries.map { it.color }.distinct().singleOrNull() ?: 0 }
             val counts = gradeDataManager.getSemesterGradeCounts()
             // 初始选中：上次选的 → 全局当前学期 → 首个已有成绩的学期 → 第一个
             val selected = gradeDataManager.selectedSemesterId
@@ -167,6 +186,8 @@ class GradeQueryActivity : BaseActivity() {
     }
 
     private fun onSemesterSelected(semester: SemesterEntity) {
+        allTerms = false
+        buildFilterChips()
         gradeDataManager.selectSemester(semester.id)
         lifecycleScope.launch { renderGrades() }
     }
@@ -174,6 +195,7 @@ class GradeQueryActivity : BaseActivity() {
     // ── 查询（覆盖入库） ──────────────────────────────────
 
     private fun querySelectedSemester() {
+        if (querying || allTerms) return
         val semester = currentSemester()
         if (semester == null) {
             AppToast.warn(this, "请先选择学期")
@@ -184,10 +206,13 @@ class GradeQueryActivity : BaseActivity() {
             return
         }
         picker.collapse()
+        querying = true
+        generation++
         showStatus("正在从教务获取成绩…", loading = true)
 
         lifecycleScope.launch {
             val result = GradeImportService.fetchAndSaveGradesForSemester(this@GradeQueryActivity, semester)
+            querying = false
             result.onSuccess { count ->
                 if (count == 0) {
                     toast("该学期暂无成绩")
@@ -199,7 +224,7 @@ class GradeQueryActivity : BaseActivity() {
             }.onFailure { error ->
                 // 失败原因走浮层提示（CaptchaRequiredException 等已带友好文案）
                 AppToast.error(this@GradeQueryActivity, error.message ?: "查询失败")
-                if (semesterGrades.isEmpty()) {
+                if (semesterGrades.isEmpty() && !allTerms && currentSemester()?.id == semester.id) {
                     // 本来就没数据时，空态换成"失败 + 重试"，而不是继续显示"还没有成绩"
                     showStatus(
                         "查询失败：${error.message ?: "网络异常"}",
@@ -226,19 +251,35 @@ class GradeQueryActivity : BaseActivity() {
     // ── 渲染 ──────────────────────────────────────────────
 
     private suspend fun renderGrades(revealAfterFade: Boolean = false) {
-        val filterAtStart = currentFilter
-        val descendingAtStart = sortDescending
-        semesterGrades = gradeDataManager.loadGrades()
+        val request = ++generation
+        val data = if (allTerms) gradeDataManager.loadAllGrades() else gradeDataManager.loadGrades()
+        val times = gradeDataManager.syncs()
+        if (request != generation) return
+        lastSyncTime = times.filter { allTerms || it.semesterId == gradeDataManager.selectedSemesterId }.maxOfOrNull { it.syncedAt }
+        semesterGrades = data
+        display(revealAfterFade)
+    }
 
-        renderSummaryNumbers(GradeStats.summarize(semesterGrades))
-
-        // 加载期间用户又切了筛选/排序：本次结果作废，等新的渲染（避免旧结果盖掉新结果）
-        if (filterAtStart != currentFilter || descendingAtStart != sortDescending) return
-
-        val visible = GradeStats.sort(
-            GradeStats.filter(semesterGrades, filterAtStart),
-            descending = descendingAtStart
-        )
+    private fun display(revealAfterFade: Boolean = false) {
+        adapter.hidden = hidden
+        adapter.labels = SemesterManager.getAll().associate { it.id to it.label }
+        val summary = GradeStats.summarize(semesterGrades)
+        renderSummaryNumbers(summary)
+        val filtered = GradeStats.search(semesterGrades, query, currentFilter, exam)
+        val visible = if (hidden) filtered.sortedBy { it.courseName } else GradeStats.sort(filtered, sortDescending, order)
+        val scope = if (allTerms) "全部已缓存学期" else currentSemester()?.label.orEmpty()
+        val sync = lastSyncTime?.takeIf { it > 0 }
+            ?.let { android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", it) } ?: "—"
+        val passed = semesterGrades.count(GradeStats::isPassed)
+        val rate = if (summary.courseCount == 0) "—" else "${passed * 100 / summary.courseCount}%"
+        findViewById<TextView>(R.id.grade_scope).text = buildString {
+            append("$scope · 显示 ${visible.size}/${semesterGrades.size} 门")
+            if (!hidden) append(" · 全量加权 ${GradeStats.formatGpa(summary.weightedAverageScore)} · 通过率 $rate")
+            val changes = semesterGrades.count { it.change.isNotBlank() }
+            if (!hidden && changes > 0) append(" · $changes 条未读")
+            append("\n最近同步 $sync")
+        }
+        btnQuery.isEnabled = !allTerms && !querying
         // 状态层（loading/空态）正显示时：结果落位后等它淡出再播列表入场，顺序更自然；
         // 这种"数据落位"每次查询完成都值得播一次，不属于返回/转屏时的重复入场
         val statusWasShowing = status.isShowing
@@ -249,8 +290,9 @@ class GradeQueryActivity : BaseActivity() {
         )
 
         when {
+            semesterGrades.isEmpty() && allTerms -> showStatus("还没有缓存成绩，请选择学期查询", loading = false)
             semesterGrades.isEmpty() -> showStatus(
-                "该学期还没有成绩，点「查询」从教务获取",
+                if (lastSyncTime != null) "上次查询暂无成绩" else "还未同步，点「查询」从教务获取",
                 loading = false,
                 iconRes = R.drawable.ic_mtrl_assignment,
                 actionText = if (JwxtAuthManager.isBound()) "立即查询" else "去绑定教务",
@@ -262,7 +304,7 @@ class GradeQueryActivity : BaseActivity() {
                 }
             )
             visible.isEmpty() -> showStatus(
-                "没有符合「${currentFilter.label}」的成绩",
+                "没有匹配的成绩，请调整搜索或筛选条件",
                 loading = false,
                 iconRes = R.drawable.ic_mtrl_search
             )
@@ -281,6 +323,7 @@ class GradeQueryActivity : BaseActivity() {
         val generation = ++listRevealGeneration
         // 先停掉可能还在跑的筛选淡出，避免它的 alpha 动画覆盖下面设置的目标透明度
         recycler.animate().cancel()
+        visibleGrades = visible
         adapter.submit(visible)
         if (!animateIn || visible.isEmpty() || !Motion.enabled()) {
             recycler.alpha = 1f
@@ -337,6 +380,11 @@ class GradeQueryActivity : BaseActivity() {
     /** 汇总数字滚动：从上一次展示值滚到新值；无数据走「—」占位，不滚「0.00」 */
     private fun renderSummaryNumbers(summary: GradeSummary) {
         // 等宽数字：两个指标并排时数字宽度一致，切换学期时不会左右抖
+        if (hidden) {
+            shownGpa = animateMetric(gpaText, null, null) { "" }
+            shownCredits = animateMetric(creditsText, null, null) { "" }
+            return
+        }
         gpaText.fontFeatureSettings = "'tnum'"
         creditsText.fontFeatureSettings = "'tnum'"
         shownGpa = animateMetric(gpaText, summary.averageGpa?.toFloat(), shownGpa) { value ->
@@ -385,65 +433,277 @@ class GradeQueryActivity : BaseActivity() {
 
     private fun buildFilterChips() {
         filterRow.removeAllViews()
-        GradeFilter.values().forEach { filter ->
-            filterRow.addView(
-                createAppChip(
-                    label = filter.label,
-                    selected = filter == currentFilter,
-                    accent = if (filter == GradeFilter.FAILED) {
-                        themeColor(com.google.android.material.R.attr.colorError)
-                    } else null,
-                    leadingIcon = null
-                ) {
-                    currentFilter = filter
-                    buildFilterChips()
-                    reloadWithFade()
-                }
-            )
+        fun chip(label: String, selected: Boolean, action: () -> Unit) {
+            filterRow.addView(createAppChip(label = label, selected = selected, accent = null, leadingIcon = null) { action() })
         }
-
+        fun update() {
+            buildFilterChips()
+            if (!querying) display()
+        }
+        chip("全部已缓存学期", allTerms) {
+            allTerms = !allTerms
+            buildFilterChips()
+            lifecycleScope.launch { renderGrades() }
+        }
+        if (!hidden) chip(order.label + if (sortDescending) " ↓" else " ↑", false) {
+            val choices = GradeOrder.values().flatMap { listOf(it.label + " ↓", it.label + " ↑") }
+            StyledDialog.Builder(this).title("排序").items(choices) {
+                order = GradeOrder.values()[it / 2]
+                sortDescending = it % 2 == 0
+                update()
+            }.show()
+        }
+        chip(exam.label, exam != ExamFilter.ALL) {
+            StyledDialog.Builder(this).title("考试性质").items(ExamFilter.values().map {
+                if (it == ExamFilter.ALL) "全部" else it.label
+            }) {
+                exam = ExamFilter.values()[it]
+                update()
+            }.show()
+        }
         filterRow.addView(createChipDivider())
-
-        filterRow.addView(
-            createAppChip(
-                label = if (sortDescending) "成绩从高到低" else "成绩从低到高",
-                selected = false,
-                accent = null,
-                leadingIcon = R.drawable.ic_mtrl_swap_horiz
-            ) {
-                sortDescending = !sortDescending
+        GradeFilter.values().filterNot { hidden && it == GradeFilter.FAILED }.forEach { filter ->
+            chip(filter.label, filter == currentFilter) {
+                currentFilter = filter
                 buildFilterChips()
-                reloadWithFade()
+                if (!querying) reloadWithFade()
             }
-        )
+        }
     }
 
     // ── 成绩详情 ──────────────────────────────────────────
 
-    private fun showDetail(grade: GradeEntity) {
-        if (!JwxtAuthManager.isBound()) {
-            AppToast.warn(this, "请先绑定教务账号")
-            return
-        }
-        if (grade.classId.isBlank() || grade.studentId.isBlank()) {
-            AppToast.warn(this, "该成绩缺少详情参数")
-            return
-        }
+    private var exportRows: List<List<String>>? = null
+    private var visibleGrades = emptyList<GradeEntity>()
+    private val csvFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { save(it, false) }
+    private val pdfFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")) { save(it, true) }
 
-        val dialog = GradeDetailDialog.show(this, grade)
+    private fun save(uri: android.net.Uri?, pdf: Boolean) {
+        val data = exportRows
+        exportRows = null
+        if (uri == null) return
+        if (data == null || hidden) {
+            toast("列表已变化，请重新导出")
+            return
+        }
         lifecycleScope.launch {
-            val result = JwxtAuthManager.doWithAuth { client ->
-                client.grades().detail(
-                    grade.classId, grade.schoolYear, grade.term, grade.studentId, grade.courseName
-                )
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use {
+                        if (pdf) GradeExport.pdf(data, it) else it.write(GradeExport.csv(data).toByteArray())
+                    }
+                }.isSuccess
             }
-            if (isFinishing || isDestroyed) return@launch
-            result.onSuccess { dialog.bind(it) }
-                .onFailure { dialog.showError(it.message ?: "获取成绩详情失败") }
+            toast(if (ok) "成绩已导出" else "保存失败，请重试")
         }
     }
 
-    // ── 状态 / 工具 ───────────────────────────────────────
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add("分享本学期成绩").setOnMenuItemClickListener {
+            shareGrades(allSemesters = false)
+            true
+        }
+        menu.add("分享全部成绩").setOnMenuItemClickListener {
+            shareGrades(allSemesters = true)
+            true
+        }
+        menu.add("导出当前成绩列表").setOnMenuItemClickListener {
+            when {
+                hidden -> toast("请先显示成绩")
+                visibleGrades.isEmpty() || querying -> toast("暂无可导出成绩")
+                else -> StyledDialog.Builder(this).title("导出 ${visibleGrades.size} 条成绩")
+                    .message("包含总评和绩点，不含姓名、学号及教学班编号。")
+                    .items(listOf("表格 CSV", "文档 PDF")) {
+                        exportRows = GradeExport.rows(visibleGrades, adapter.labels)
+                        if (it == 0) csvFile.launch("成绩.csv") else pdfFile.launch("成绩.pdf")
+                    }.show()
+            }
+            true
+        }
+        menu.add(if (hidden) "显示成绩" else "隐藏成绩").apply {
+            setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM)
+            setOnMenuItemClickListener {
+                hidden = !hidden
+                getPreferences(MODE_PRIVATE).edit().putBoolean("hideScores", hidden).apply()
+                if (currentFilter == GradeFilter.FAILED) currentFilter = GradeFilter.ALL
+                title = if (hidden) "显示成绩" else "隐藏成绩"
+                buildFilterChips()
+                display()
+                true
+            }
+        }
+        menu.add("缓存本学期详情").setOnMenuItemClickListener {
+            val semester = currentSemester()
+            val grades = semesterGrades.filter { it.semesterId == semester?.id }
+            if (grades.isEmpty() || semester == null) toast("请先查询该学期成绩")
+            else StyledDialog.Builder(this).title("缓存${semester.label}成绩详情")
+                .message("共 ${grades.size} 条，跳过有效缓存，逐门获取分项。停止后已保存的详情仍可离线查看。")
+                .negativeButton("取消")
+                .positiveButton("开始缓存") { cacheDetails(grades) }.show()
+            true
+        }
+        return true
+    }
+
+    private var sharing = false
+
+    private fun shareGrades(allSemesters: Boolean) {
+        val semesterId = if (allSemesters) null else currentSemester()?.id ?: return toast("请先选择学期")
+        shareRows(JwxtAuthManager.getBoundUsername()) { account ->
+            val grades = if (semesterId == null) gradeDataManager.loadAllGrades()
+                else gradeDataManager.loadGrades(semesterId)
+            if (grades.isEmpty()) {
+                toast(if (allSemesters) "暂无可分享成绩" else "本学期暂无可分享成绩")
+                return@shareRows emptyList()
+            }
+            val labels = SemesterManager.getAll().associate { it.id to it.label }
+            val details = GradeDetails.cachedForShare(applicationContext, account, grades)
+            GradeShare.rows(grades, labels, details)
+        }
+    }
+
+    private fun shareRows(account: String, load: suspend (String) -> List<GradeShare.Row>) {
+        if (hidden) return toast("请先显示成绩")
+        if (querying || sharing) return toast("请稍候再分享")
+        fun allowed() = !hidden && account == JwxtAuthManager.getBoundUsername()
+        if (!allowed()) return
+        sharing = true
+        lifecycleScope.launch {
+            try {
+                val rows = load(account)
+                if (rows.isEmpty() || !allowed()) return@launch
+                val intent = GradeShare.prepare(this@GradeQueryActivity, rows)
+                if (allowed()) startActivity(intent)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toast("无法分享成绩，请重试")
+            } finally {
+                sharing = false
+            }
+        }
+    }
+
+    private fun cacheDetails(grades: List<GradeEntity>) {
+        val progress = TextView(this).apply { gravity = android.view.Gravity.CENTER }
+        var job: kotlinx.coroutines.Job? = null
+        val dialog = StyledDialog.Builder(this).title("正在缓存成绩详情").view(progress)
+            .negativeButton("停止") { job?.cancel() }.show()
+        val failed = mutableListOf<GradeEntity>()
+        job = lifecycleScope.launch {
+            grades.forEachIndexed { index, grade ->
+                if (!dialog.isShowing) return@launch
+                progress.text = "${index + 1} / ${grades.size} · ${grade.courseName}"
+                try {
+                    val record = GradeDetails.Record(this@GradeQueryActivity, grade)
+                    check(record.valid())
+                    val cached = record.cached()
+                    val now = System.currentTimeMillis()
+                    if (cached == null || !GradeDetails.fresh(cached, now)) record.refresh()
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    failed.add(grade)
+                }
+            }
+            if (!dialog.isShowing) return@launch
+            dialog.dismiss()
+            if (failed.isEmpty()) toast("已缓存 ${grades.size} 条成绩详情")
+            else StyledDialog.Builder(this@GradeQueryActivity).title("缓存完成")
+                .message("已保存 ${grades.size - failed.size} 条，${failed.size} 条未获取。可单独打开课程检查详情。")
+                .negativeButton("关闭").positiveButton("重试未获取项") { cacheDetails(failed) }.show()
+        }
+        dialog.setOnCancelListener { job.cancel() }
+    }
+
+    private fun showDetail(grade: GradeEntity) {
+        if (grade.change.isNotBlank()) lifecycleScope.launch {
+            gradeDataManager.markRead(grade)
+            if (!querying) renderGrades()
+        }
+        val dialog = GradeDetailDialog.show(this, grade)
+        dialog.bind()
+        val account = JwxtAuthManager.getBoundUsername()
+        dialog.actions(share = { detail ->
+            shareRows(account) { listOf(GradeShare.row(grade, adapter.labels, detail)) }
+        }, course = {
+            courseTimes(grade.semesterId, grade.courseName)
+        }, impact = {
+            lifecycleScope.launch {
+                val data = gradeDataManager.loadAllGrades()
+                if (!dialog.isShowing) return@launch
+                val current = data.find { it.id == grade.id }
+                if (current == null) toast("成绩已刷新，请重新打开详情")
+                else StyledDialog.Builder(this@GradeQueryActivity).title("全部学期 · 绩点贡献")
+                    .view(detailText(com.cherry.wakeupschedule.ui.screen.grade.AcademicAnalysis.contribution(current, GradeStats.summarize(data))))
+                    .positiveButton("关闭") {}.show()
+            }
+        })
+        val record = GradeDetails.Record(this, grade)
+        var lastSync = ""
+        fun load(force: Boolean) {
+            dialog.status("正在读取成绩详情…", busy = true)
+            lifecycleScope.launch {
+                try {
+                    if (!record.valid()) {
+                        dialog.status("详情参数不足或存在重复记录，请重新查询该学期")
+                        return@launch
+                    }
+                    if (!dialog.isShowing) return@launch
+                    val cached = record.cached()
+                    val detail = cached?.let { runCatching { GradeDetails.decode(it.payload) }.getOrNull() }
+                    if (cached == null) record.outdated()?.let { old ->
+                        val previous = runCatching { GradeDetails.decode(old.payload) }.getOrNull() ?: return@let
+                        if (!dialog.isShowing || !record.sameAccount()) return@launch
+                        val time = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", old.fetchedAt)
+                        dialog.previous("成绩已变化 · 查看 $time 旧分项") {
+                            if (record.sameAccount()) {
+                                StyledDialog.Builder(this@GradeQueryActivity).title("旧记录 · 待核实")
+                                    .view(DialogDetails(this@GradeQueryActivity).apply {
+                                        row("缓存时间", time.toString())
+                                        previous.totalScore?.let { row("旧总评", it, featured = true) }
+                                        breakdown(previous)
+                                    })
+                                    .positiveButton("关闭") {}.show()
+                            }
+                        }
+                    }
+                    val now = System.currentTimeMillis()
+                    fun stamp(time: Long) = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", time).toString()
+                    if (detail != null && record.sameAccount()) {
+                        dialog.bind(detail)
+                        lastSync = (if (detail.hasBreakdown() || detail.rows.isNotEmpty()) "已缓存 · " else "暂无分项 · ") + stamp(cached.fetchedAt)
+                        if (!force && GradeDetails.fresh(cached, now)) {
+                            dialog.status(lastSync) { load(true) }
+                            return@launch
+                        }
+                    }
+                    if (!dialog.isShowing) return@launch
+                    dialog.status("正在更新分项成绩…", busy = true)
+                    val result = record.refresh()
+                    if (!dialog.isShowing || !record.sameAccount()) return@launch
+                    dialog.previous("", null)
+                    val latest = GradeDetails.decode(result.payload)
+                    dialog.bind(latest)
+                    lastSync = (if (latest.hasBreakdown() || latest.rows.isNotEmpty()) "已同步 · " else "暂无分项 · ") + stamp(result.fetchedAt)
+                    dialog.status(lastSync) { load(true) }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    val reason = when {
+                        error is com.gxu.jwxt.exceptions.LoginException -> "登录已失效，请重新登录教务"
+                        generateSequence<Throwable>(error) { it.cause }.take(8).any { it is java.io.IOException } -> "网络不可用，请联网后重试"
+                        error is IllegalStateException -> "未能确认有效分项，请刷新后重试"
+                        else -> "分项获取失败，请稍后重试"
+                    }
+                    if (!record.sameAccount()) dialog.dismiss()
+                    else dialog.status(listOf(reason, lastSync)
+                        .filter { it.isNotBlank() }.joinToString("\n")) { load(true) }
+                }
+            }
+        }
+        load(false)
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -468,8 +728,6 @@ class GradeQueryActivity : BaseActivity() {
     private fun toast(text: String) =
         AppToast.info(this, text)
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
         /** 列表入场是否已播过的实例状态 key */

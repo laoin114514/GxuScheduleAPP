@@ -3,7 +3,6 @@ package com.cherry.wakeupschedule.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -29,7 +28,7 @@ import java.util.Calendar
  * 刷新链与 4×2 完全共用（15 分钟兜底、0 点跨天、分钟 tick、上下课状态切换），
  * 状态切换精确闹钟用独立 requestCode（10018），移除本组件不会影响 4×2 的闹钟。
  */
-class NextCourseCompactWidgetProvider : AppWidgetProvider() {
+class NextCourseCompactWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.next.compact.ACTION_REFRESH"
@@ -99,9 +98,10 @@ class NextCourseCompactWidgetProvider : AppWidgetProvider() {
         if (appWidgetIds.isNotEmpty()) {
             // 各实例内容完全一致：只构建一份 RemoteViews，一次 IPC 批量下发
             val views = RemoteViews(context.packageName, R.layout.widget_next_course_compact)
+            views.setTextColor(R.id.tv_compact_day, widgetAccent(context))
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
             updateWidgetContent(context, views)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            appWidgetManager.submitStyled(context, appWidgetIds, views)
         }
         schedulePeriodicUpdate(context)
     }
@@ -198,11 +198,10 @@ class NextCourseCompactWidgetProvider : AppWidgetProvider() {
         settingsManager: SettingsManager,
         timeline: NextCourseTimeline
     ): CourseRow {
-        val remainingWeeks = settingsManager.getTotalWeeks() - timeline.currentWeek
         return CourseRow(
             R.drawable.widget_bar_neutral,
             "今明没有课程",
-            if (remainingWeeks > 0) "本学期还剩 $remainingWeeks 周" else "本学期课程已结束",
+            SemesterWeek.remaining(timeline.currentWeek, settingsManager.getTotalWeeks()),
             null, null
         )
     }
@@ -264,7 +263,7 @@ class NextCourseCompactWidgetProvider : AppWidgetProvider() {
         } else {
             views.setViewVisibility(viewId, View.VISIBLE)
             views.setTextViewText(viewId, badge)
-            views.setTextColor(viewId, context.getColor(R.color.widget_accent))
+            views.setTextColor(viewId, widgetAccent(context))
         }
     }
 

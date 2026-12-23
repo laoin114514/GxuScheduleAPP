@@ -201,4 +201,33 @@ class GpaCalcTest {
         assertNull(GradeStats.parseNumber(null))
         assertNull(GradeStats.parseNumber("没填"))
     }
+
+    @Test fun denominatorsAndUnreleasedGrades() {
+        val data = listOf(grade(score = "未出分", credits = "4"), grade(score = "", credits = "5"), grade(score = "优", credits = "1", creditGpa = "4"),
+            grade(score = "90", credits = "3", creditGpa = ""), grade(score = "90", credits = "0"))
+        val summary = GradeStats.summarize(data)
+        assertEquals(4.0, summary.totalCredits, 0.00001)
+        assertEquals(1.0, summary.gpaCredits, 0.00001)
+        assertEquals(3.0, summary.weightedCredits, 0.00001)
+        assertEquals(4.0, summary.averageGpa!!, 0.00001)
+    }
+
+    @Test fun forecastStopsWhenGradeArrives() {
+        val row = PlanRow(2L, "数学", "3", "85")
+        val grade = grade(name = "数学", semesterId = 2)
+        assertEquals(3.5, row.simulation(true, listOf(grade.copy(semesterId = 1)))!!.gradePoint, 0.0001)
+        assertNull(row.simulation(true, listOf(grade)))
+        assertNull(row.simulation(false, emptyList()))
+        assertEquals(3.5, row.simulation(true, listOf(grade.copy(scoreVoided = "是")))!!.gradePoint, 0.0001)
+    }
+
+    @Test fun bandsAndContribution() {
+        val a = grade(score = "90", credits = "2", creditGpa = "8")
+        val b = grade(score = "良", credits = "2", creditGpa = "6")
+        assertEquals("等级及其他非数字成绩", AcademicAnalysis.band(b))
+        assertEquals("90 分及以上", AcademicAnalysis.band(a))
+        val impact = AcademicAnalysis.contribution(a, GradeStats.summarize(listOf(a,b)))
+        org.junit.Assert.assertTrue(impact.contains("移除后 3.00（-0.500）"))
+        assertEquals("暂无数据", AcademicAnalysis.summary(emptyList()))
+    }
 }

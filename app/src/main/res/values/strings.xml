@@ -14,7 +14,7 @@
     <string name="widget_upcoming_description">近日课程 · 今天与明天两日课表并排</string>
 
     <!-- ===== 工具页 ===== -->
-    <string name="tools_title">工具</string>
+    <string name="tools_title">校园工具</string>
     <string name="tools_search_hint">搜索工具…</string>
     <string name="tools_search_empty">未找到相关工具</string>
     <string name="tools_search_empty_action">清除搜索</string>
@@ -157,8 +157,8 @@
     <string name="course_adjust_reason">调课原因</string>
 
     <!-- ===== 成绩 / 考试 / 绩点 ===== -->
-    <string name="grade_summary_gpa">本学期平均学分绩点</string>
-    <string name="grade_summary_credits">本学期已获学分</string>
+    <string name="grade_summary_gpa">平均学分绩点</string>
+    <string name="grade_summary_credits">已获学分</string>
     <string name="common_query">查询</string>
     <string name="grade_list_header">成绩明细</string>
     <string name="exam_list_header">考试明细</string>
@@ -187,7 +187,7 @@
     <string name="appearance_auto_switch_mode">自动切换方式</string>
     <string name="font_size_standard">标准</string>
     <string name="font_size_footnote">选择后立即生效。桌面小组件由系统桌面绘制，不受此设置影响。</string>
-    <string name="font_size_intro">字体与界面尺寸会一起变化，版面比例保持不变。</string>
+    <string name="font_size_intro">拖动滑块或点选下方档位，预览字体和界面大小。</string>
     <string name="timetable_max_nodes_placeholder">13 节</string>
     <string name="common_save">保存</string>
     <string name="timetable_max_nodes">每天课程数</string>
@@ -239,4 +239,11 @@
     <string name="about_license_title">开源许可证</string>
     <!-- 闪屏页副标题 -->
     <string name="splash_tagline">广西大学 · 课程表</string>
+    <string name="empty_week">这周没有排课</string>
+    <string name="empty_week_hint">左右滑动查看其他周</string>
+    <string name="empty_welcome">欢迎使用西大课栈</string>
+    <string name="sheet_close">收起面板</string>
+    <string name="back_to_this_week">回本周</string>
+    <string name="tools_show_all">查看全部工具</string>
+    <string name="widget_exam_description">考试倒计时、考场和下一场安排</string>
 </resources>

@@ -58,6 +58,43 @@ class AppDatabaseMigrationTest {
     )
 
     @Test
+    fun migration19To20_preservesBaseline() {
+        val name = "grade_sync_upgrade"
+        helper.createDatabase(name, 19).use { db ->
+            db.execSQL("INSERT INTO semesters VALUES (42,1,'大二下','2025-2026','第二学期','12','2024',3,0,20)")
+            db.execSQL("INSERT INTO grades VALUES (1,42,'示例课','A','S','92','92','4.2','16.8','4','','','','','','','','2025','12','','',100)")
+        }
+        helper.runMigrationsAndValidate(name, 20, true, migration(19, 20)).use { db ->
+            db.query("SELECT syncedAt, unread_change FROM grade_sync JOIN grades ON semester_id=semesterId").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(100L, it.getLong(0))
+                assertEquals("", it.getString(1))
+            }
+        }
+    }
+
+    @Test
+    fun migration18To19_keepsSemesterAndCascadesDetails() {
+        val name = "grade_detail_upgrade"
+        helper.createDatabase(name, 18).use { db ->
+            db.execSQL("INSERT INTO semesters VALUES (42,1,'大二下','2025-2026','第二学期','12','2024',3,0,20)")
+            db.execSQL("INSERT INTO grades VALUES (1,42,'示例课','A','S','92','92','4.2','16.8','4','','','','','','','','2025','12','','',100)")
+        }
+        helper.runMigrationsAndValidate(name, 19, true, migration(18, 19)).use { db ->
+            db.execSQL("PRAGMA foreign_keys=ON")
+            db.query("SELECT score FROM grades WHERE semester_id=42").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("92", it.getString(0))
+            }
+            db.execSQL("INSERT INTO grade_details VALUES ('sample',42,'v1','{}',100)")
+            db.execSQL("DELETE FROM grades")
+            db.query("SELECT * FROM grade_details").use { assertTrue(it.moveToFirst()) }
+            db.execSQL("DELETE FROM semesters")
+            db.query("SELECT * FROM grade_details").use { assertEquals(0, it.count) }
+        }
+    }
+
+    @Test
     fun migration14To18_keepsExistingRowAndBackfillsDefaults() {
         // 1. 按 v14 快照建库，并插入一行「升级前就存在」的真实课程数据。
         helper.createDatabase(TEST_DB_14_TO_18, 14).apply {

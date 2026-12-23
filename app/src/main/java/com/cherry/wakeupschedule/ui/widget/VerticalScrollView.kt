@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.widget.ScrollView
 import kotlin.math.abs
 
 /**
@@ -17,12 +16,14 @@ import kotlin.math.abs
  *
  * 注意：不能在下 ACTION_DOWN 时就 block，否则 RecyclerView 的 onInterceptTouchEvent
  * 永远收不到 DOWN，后续放行也失效，导致横滑完全不可用。
+ *
+ * 端点回弹与「回弹期间点击」沿用 [BouncyNestedScrollView] 的策略。
  */
 class VerticalScrollView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : ScrollView(context, attrs, defStyleAttr) {
+) : BouncyNestedScrollView(context, attrs, defStyleAttr) {
 
     private var startX = 0f
     private var startY = 0f

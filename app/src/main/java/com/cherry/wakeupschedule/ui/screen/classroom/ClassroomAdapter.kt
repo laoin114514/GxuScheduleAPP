@@ -24,7 +24,7 @@ sealed class ClassroomRow {
  *   结果是空闲集合本身；旧版对全校教室目录逐条显示「不可借用」是语义错误；
  * - 简单分页模型（查询替换 / 加载更多追加），没有局部刷新，直接 notifyDataSetChanged。
  */
-class ClassroomAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+class ClassroomAdapter(private val open: (Classroom) -> Unit) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val rows = mutableListOf<ClassroomRow>()
 
@@ -66,7 +66,10 @@ class ClassroomAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         holder.itemView.scaleY = 1f
         when (val row = rows[position]) {
             is ClassroomRow.BuildingHeader -> (holder as HeaderViewHolder).bind(row)
-            is ClassroomRow.Room -> (holder as RoomViewHolder).bind(row.classroom)
+            is ClassroomRow.Room -> {
+                (holder as RoomViewHolder).bind(row.classroom)
+                holder.itemView.setOnClickListener { open(row.classroom) }
+            }
         }
     }
 

@@ -239,7 +239,7 @@ class PageStatusController(
      * 加载中的反馈交给状态层（遮罩 + 转圈）
      *
      * 用独立 ValueAnimator 只改 alpha：不能复用 ViewPropertyAnimator，
-     * 否则会和 Motion.press 的按压缩放抢同一个 animator，把按钮卡在按下态。
+     * 否则会和控件上其它 ViewPropertyAnimator 抢同一个 animator，把按钮卡在中间态。
      */
     private fun setLoadingDim(active: Boolean) {
         val view = loadingDimView ?: return

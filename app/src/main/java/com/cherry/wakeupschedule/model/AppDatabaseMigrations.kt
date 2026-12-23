@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 object AppDatabaseMigrations {
 
     /** 当前 schema 版本。与 `@Database(version = ...)` 同源。 */
-    const val LATEST_VERSION = 18
+    const val LATEST_VERSION = 20
 
     /**
      * 手写迁移覆盖到的最早版本。
@@ -365,6 +365,28 @@ object AppDatabaseMigrations {
         )
     """.trimIndent()
 
+    private val MIGRATION_19_20 = object : Migration(19, 20) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE grades ADD COLUMN unread_change TEXT NOT NULL DEFAULT ''")
+            db.execSQL("""CREATE TABLE grade_sync (
+                semesterId INTEGER NOT NULL PRIMARY KEY, syncedAt INTEGER NOT NULL,
+                FOREIGN KEY(semesterId) REFERENCES semesters(id) ON DELETE CASCADE
+            )""")
+            db.execSQL("INSERT INTO grade_sync SELECT semester_id, MAX(updated_at) FROM grades GROUP BY semester_id")
+        }
+    }
+
+    private val MIGRATION_18_19 = object : Migration(18, 19) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS grade_details (
+                recordKey TEXT NOT NULL PRIMARY KEY, semesterId INTEGER NOT NULL,
+                fingerprint TEXT NOT NULL, payload TEXT NOT NULL, fetchedAt INTEGER NOT NULL,
+                FOREIGN KEY(semesterId) REFERENCES semesters(id) ON DELETE CASCADE
+            )""")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_grade_details_semesterId ON grade_details(semesterId)")
+        }
+    }
+
     /**
      * 全部迁移，按起始版本升序。顺序即执行顺序，[AppDatabaseMigrationsTest] 会强制校验。
      *
@@ -388,6 +410,8 @@ object AppDatabaseMigrations {
         MIGRATION_15_16,
         MIGRATION_16_17,
         MIGRATION_17_18,
+        MIGRATION_18_19,
+        MIGRATION_19_20,
     )
 
     /** 表里是否已有某列（15→16 幂等迁移用；PRAGMA table_info 在 Android SQLite 上稳定可用）。 */

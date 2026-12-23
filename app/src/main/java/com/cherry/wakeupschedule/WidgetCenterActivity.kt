@@ -28,6 +28,7 @@ import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
+import com.cherry.wakeupschedule.widget.WidgetAppearance
 import com.cherry.wakeupschedule.widget.WidgetPinPolicy
 import com.cherry.wakeupschedule.widget.WidgetPinSupport
 import java.lang.ref.WeakReference
@@ -111,7 +112,6 @@ class WidgetCenterActivity : BaseActivity() {
             syncChipRow(position)
             updateDots(position.toFloat())
             playPageEntranceIfNeeded(position)
-            bindPagePress(position)
         }
 
         override fun onPageScrolled(position: Int, offset: Float, offsetPixels: Int) {
@@ -138,10 +138,9 @@ class WidgetCenterActivity : BaseActivity() {
         setupDots()
         // 落地第 1 页「下课倒计时」
         syncChipRow(0)
-        // 首屏页有时收不到 onPageSelected：补一次卡片入场与按压反馈
+        // 首屏页有时收不到 onPageSelected：补一次卡片入场
         binding.viewPager.post {
             playPageEntranceIfNeeded(0)
-            bindPagePress(0)
         }
 
         // 页面渐变是蓝灰调，圆钮用纯白（浅色）才不糊进背景
@@ -240,7 +239,115 @@ class WidgetCenterActivity : BaseActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
-    // ── 右下角「?」：使用说明 + 找不到小组件的排查 ──
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add("外观").apply {
+            setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+            setOnMenuItemClickListener {
+                showWidgetAppearance()
+                true
+            }
+        }
+        return true
+    }
+
+    private fun showWidgetAppearance() {
+        val original = WidgetAppearance.read(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val page = pagerAdapter.widgetPages[binding.viewPager.currentItem]
+        var current = page
+        lateinit var preview: View
+        val sample = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(ThemeManager.currentPalette(context).primaryContainer,
+                    ThemeManager.currentPalette(context).surfaceContainerHigh)
+            ).apply { cornerRadius = dp(18).toFloat() }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        val title = android.widget.TextView(this).apply {
+            setTextColor(ThemeManager.currentPalette(context).onSurface)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            textSize = 14f
+        }
+        val header = LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = dp(42)
+            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        fun loadPreview() {
+            title.text = current.displayName
+            sample.removeAllViews()
+            preview = layoutInflater.inflate(current.previewLayoutRes, sample, false)
+            val w = if (current.sizeLabel == "2×2") 172 else 320
+            val h = if (current.sizeLabel == "4×4") 344 else 172
+            val cap = if (h > 200) 218 else 158
+            sample.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(cap + 24))
+            val child = preview
+            sample.addView(child, android.widget.FrameLayout.LayoutParams(dp(w), dp(h), android.view.Gravity.CENTER))
+            child.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val scale = minOf((sample.width - dp(24)).toFloat() / v.width, dp(cap).toFloat() / v.height)
+                v.scaleX = scale
+                v.scaleY = scale
+            }
+        }
+        val themed = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+            text = "跟随应用主题渐变"
+            isChecked = original.themed
+            minHeight = dp(52)
+        }
+        val label = android.widget.TextView(this)
+        val slider = com.google.android.material.slider.Slider(this).apply {
+            valueFrom = 0f
+            valueTo = 100f
+            stepSize = 1f
+            value = (100 - original.opacity).toFloat()
+            isTickVisible = false
+            contentDescription = "背景透明度"
+        }
+        fun selection() = WidgetAppearance(themed.isChecked, 100 - slider.value.roundToInt())
+        fun render() {
+            selection().preview(preview)
+            label.text = "背景透明度  ${slider.value.roundToInt()}%"
+        }
+        themed.setOnCheckedChangeListener { _, _ -> render() }
+        slider.addOnChangeListener { _, _, _ -> render() }
+        page.smallVariant?.let { small ->
+            val swap = com.google.android.material.button.MaterialButton(
+                this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
+                text = "查看 ${small.sizeLabel}"
+                setOnClickListener {
+                    val other = current
+                    current = if (current == page) small else page
+                    text = "查看 ${other.sizeLabel}"
+                    loadPreview()
+                    render()
+                }
+            }
+            header.addView(swap)
+        }
+        loadPreview()
+        content.addView(header)
+        content.addView(sample)
+        content.addView(themed)
+        content.addView(label)
+        content.addView(slider)
+        content.addView(android.widget.TextView(this).apply {
+            text = "应用到所有桌面小组件。透明度较高时，请注意壁纸与文字的对比度。"
+            setTextColor(ThemeManager.currentPalette(context).onSurfaceVariant)
+            textSize = 13f
+        })
+        render()
+        StyledDialog.Builder(this).title("小组件外观").view(content)
+            .negativeButton("取消")
+            .positiveButton("应用") {
+                if (selection() != original) {
+                    selection().save(this)
+                    pagerAdapter.notifyDataSetChanged()
+                }
+            }.show()
+    }
 
     private fun showHelpDialog() {
         StyledDialog.Builder(this)
@@ -520,32 +627,6 @@ class WidgetCenterActivity : BaseActivity() {
                 duration = Motion.ENTRANCE,
                 fromY = 8f
             )
-        }
-    }
-
-    /**
-     * 预览卡按压反馈：预览本身没有点击行为（也不改交互），
-     * 设为 clickable 只是为了让 View 能收到完整的按下/抬手事件，避免动画卡在按下态。
-     * 一键添加按钮的点击回调在 Adapter 里，Motion.press 只挂 OnTouchListener，不会覆盖点击。
-     */
-    private fun bindPagePress(position: Int, retries: Int = 1) {
-        binding.viewPager.post {
-            val pageRoot = pageRootOf(position)
-            if (pageRoot == null) {
-                // 页还没布局出来：再等一帧
-                if (retries > 0) bindPagePress(position, retries - 1)
-                return@post
-            }
-            arrayOf(R.id.preview_widget, R.id.preview_widget_small).forEach { id ->
-                pageRoot.findViewById<View>(id)?.let { preview ->
-                    preview.isClickable = true
-                    Motion.press(preview, pressedScale = 0.97f)
-                }
-            }
-            val recycler = binding.viewPager.getChildAt(0) as? RecyclerView ?: return@post
-            val holder = recycler.findViewHolderForAdapterPosition(position)
-                as? WidgetCenterPagerAdapter.PageHolder ?: return@post
-            holder.footers.forEach { (footer, _) -> Motion.press(footer.btnWidgetAdd) }
         }
     }
 

@@ -7,11 +7,17 @@ import android.content.ContextWrapper
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.cherry.wakeupschedule.R
+import com.cherry.wakeupschedule.ui.motion.Motion
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 
 /**
  * 全屏底部弹层（课表菜单 / 课程详情）的窗口统一配置。
@@ -56,6 +62,8 @@ object SheetWindow {
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars =
+            !ThemeManager.isDarkMode(dialog.context)
     }
 
     /** 设置窗口 dim 强度（0f..1f）。供入场/退场动画逐帧调用。 */
@@ -89,6 +97,55 @@ object SheetWindow {
             view.paddingRight,
             view.paddingBottom + inset
         )
+    }
+
+    /** 只在把手上跟踪手势，避免抢占列表和滑块。用屏幕坐标，面板自身位移不会反馈进拖动距离。 */
+    fun bindHandle(sheet: View, closing: () -> Boolean, dismiss: () -> Unit) {
+        val handle = sheet.findViewById<View>(R.id.sheet_handle)
+        val slop = ViewConfiguration.get(sheet.context).scaledTouchSlop
+        val threshold = Motion.dp(sheet, 74f)
+        var startY = 0f
+        var dragging = false
+        var armed = false
+        handle.setOnClickListener { dismiss() }
+        handle.setOnTouchListener { view, event ->
+            if (closing()) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startY = event.rawY
+                    dragging = false
+                    armed = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val delta = event.rawY - startY
+                    if (!dragging && kotlin.math.abs(delta) > slop) {
+                        dragging = true
+                        sheet.animate().cancel()
+                        sheet.alpha = 1f
+                    }
+                    if (dragging) {
+                        val distance = delta.coerceAtLeast(0f)
+                        sheet.translationY = distance.coerceAtMost(threshold) +
+                                (distance - threshold).coerceAtLeast(0f) * 0.55f
+                        if (!armed && distance >= threshold) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        armed = distance >= threshold
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val released = event.actionMasked == MotionEvent.ACTION_UP
+                    when {
+                        released && !dragging -> view.performClick()
+                        released && armed -> dismiss()
+                        dragging && Motion.enabled() -> sheet.animate().translationY(0f)
+                            .setDuration(Motion.MEDIUM).setInterpolator(Motion.spring).start()
+                        dragging -> sheet.translationY = 0f
+                    }
+                }
+            }
+            true
+        }
     }
 
     /** 从可能被 ContextWrapper 包了一层的 context 里找出 Activity */

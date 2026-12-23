@@ -17,7 +17,7 @@ import com.gxu.jwxt.model.ExamEntry
  * 空字段对应的行直接隐藏；通过徽标与成绩颜色按 `sftg` 切换（通过=主色，未通过=错误色）。
  * 列表没有点击行为（本页没有详情层）。
  */
-class LevelExamAdapter : RecyclerView.Adapter<LevelExamAdapter.LevelExamViewHolder>() {
+class LevelExamAdapter(private val actions: (ExamEntry) -> Unit) : RecyclerView.Adapter<LevelExamAdapter.LevelExamViewHolder>() {
 
     private val items = mutableListOf<ExamEntry>()
 
@@ -55,6 +55,7 @@ class LevelExamAdapter : RecyclerView.Adapter<LevelExamAdapter.LevelExamViewHold
 
         fun bind(entry: ExamEntry) {
             // Java 模型字段可能为 null：统一 orEmpty() 兜底，避免空字符串判断 NPE
+            itemView.setOnClickListener { actions(entry) }
             val passed = entry.isPassed
             val primaryColor =
                 MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorPrimary)
@@ -74,17 +75,17 @@ class LevelExamAdapter : RecyclerView.Adapter<LevelExamAdapter.LevelExamViewHold
                 entry.schoolYearName.orEmpty(),
                 entry.termName.orEmpty()
             )
-            examTerm.text = yearTerm
-            examTerm.visibility = if (yearTerm.isNotBlank()) View.VISIBLE else View.GONE
+            examTerm.text = listOf(yearTerm, LevelHistory.comparison(entry, items)).filter(String::isNotBlank).joinToString("\n")
+            examTerm.visibility = if (examTerm.text.isNotBlank()) View.VISIBLE else View.GONE
 
             // 准考证号
             val ticket = entry.ticketNumber.orEmpty().trim()
-            ticketNumber.text = "准考证号：$ticket"
+            ticketNumber.text = "准考证号：${LevelHistory.mask(ticket)}"
             ticketNumber.visibility = if (ticket.isNotBlank()) View.VISIBLE else View.GONE
 
             // 证书编号
             val cert = entry.certNumber.orEmpty().trim()
-            certNumber.text = "证书编号：$cert"
+            certNumber.text = "证书编号：${LevelHistory.mask(cert)}"
             certNumber.visibility = if (cert.isNotBlank()) View.VISIBLE else View.GONE
 
             // 成绩：等宽数字，多行并列时数字宽度一致；无成绩则隐藏

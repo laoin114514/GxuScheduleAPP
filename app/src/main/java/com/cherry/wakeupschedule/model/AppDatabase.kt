@@ -19,6 +19,8 @@ import androidx.room.RoomDatabase
         SemesterEntity::class,
         CookieEntity::class,
         GradeEntity::class,
+        GradeDetailEntity::class,
+        GradeSync::class,
         ExamScheduleEntity::class,
     ],
     version = AppDatabaseMigrations.LATEST_VERSION,

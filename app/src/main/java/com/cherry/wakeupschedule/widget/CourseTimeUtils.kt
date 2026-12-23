@@ -49,19 +49,14 @@ object CourseTimeUtils {
     }
 
     /** 当前周次（学期未设置时回落到手动选择的默认周） */
-    fun getCurrentWeek(settingsManager: SettingsManager): Int {
-        val startDate = settingsManager.getSemesterStartDate()
-        if (startDate == 0L) return settingsManager.getDefaultWeek()
-        return (((System.currentTimeMillis() - startDate) / (1000 * 60 * 60 * 24)).toInt() / 7 + 1)
-            .coerceIn(1, settingsManager.getTotalWeeks())
-    }
+    fun getCurrentWeek(settingsManager: SettingsManager): Int =
+        getWeekForDate(settingsManager, System.currentTimeMillis())
 
-    /** 指定时刻所在的周次（跨周判断用，如"明天"已进入下一周） */
     fun getWeekForDate(settingsManager: SettingsManager, timeMillis: Long): Int {
-        val startDate = settingsManager.getSemesterStartDate()
-        if (startDate == 0L) return settingsManager.getDefaultWeek()
-        return (((timeMillis - startDate) / (1000 * 60 * 60 * 24)).toInt() / 7 + 1)
-            .coerceIn(1, settingsManager.getTotalWeeks())
+        val start = settingsManager.getSemesterStartDate()
+        val weeks = settingsManager.getTotalWeeks()
+        if (start == 0L) return settingsManager.getDefaultWeek().coerceIn(1, weeks)
+        return SemesterWeek.at(start, weeks, timeMillis)
     }
 
     /**

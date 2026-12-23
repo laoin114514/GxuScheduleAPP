@@ -24,7 +24,7 @@ import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.theme.M3ColorPalette
 import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.ui.theme.setupPageHeader
-import com.cherry.wakeupschedule.ui.widget.GridBackgroundView
+import com.cherry.wakeupschedule.ui.theme.PageBackground
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
 import com.cherry.wakeupschedule.ui.theme.setTextSizeRes
@@ -124,13 +124,13 @@ class AppearanceActivity : BaseActivity() {
         val primary = themeColor(com.google.android.material.R.attr.colorPrimary)
 
         names.forEachIndexed { index, name ->
-            val palette = M3ColorPalette.LIGHT_PALETTES[index]
+            val palette = if (ThemeManager.isDarkMode(this)) M3ColorPalette.DARK_PALETTES[index]
+                else M3ColorPalette.LIGHT_PALETTES[index]
             val isSelected = index == current
 
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 isClickable = true
                 isFocusable = true
                 setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
@@ -158,6 +158,7 @@ class AppearanceActivity : BaseActivity() {
             item.addView(ring)
 
             item.addView(TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 text = name
                 setTextSizeRes(R.dimen.text_caption)
                 gravity = Gravity.CENTER
@@ -170,6 +171,7 @@ class AppearanceActivity : BaseActivity() {
                 if (index == current) return@setOnClickListener
                 pulseSelection(item)
                 ThemeManager.setPaletteIndex(index, this)
+                com.cherry.wakeupschedule.widget.ScheduleWidgetUpdateService.triggerUpdate(applicationContext)
                 recreate()
             }
             container.addView(item)
@@ -325,18 +327,14 @@ class AppearanceActivity : BaseActivity() {
 
     /**
      * 在容器内程序化绘制一张迷你课表预览。
-     * 背景为 surface→surfaceContainer 渐变，叠加虚线网格、周几表头与课程色块。
+     * 使用与周课表相同的渐变和课程色块。
      */
     private fun buildPreview(container: FrameLayout, palette: M3ColorPalette) {
         container.removeAllViews()
         val density = resources.displayMetrics.density
         val dp = { v: Int -> (v * density).toInt() }
 
-        // 背景：surface → surfaceContainer 渐变，带圆角（与卡片圆角呼应，配合 clipToOutline 裁剪子 View）
-        container.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(palette.surface, palette.surfaceContainer)
-        ).apply {
+        container.background = PageBackground.scheduleGradient(palette).apply {
             cornerRadius = dp(10).toFloat()
         }
 
@@ -345,6 +343,8 @@ class AppearanceActivity : BaseActivity() {
             setPadding(dp(6), dp(5), dp(6), dp(4))
         }
 
+        // 缩略图中的字与格子等比缩放，外侧可操作的标签仍跟随系统字号。
+        root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         // 顶部标题行
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -352,13 +352,13 @@ class AppearanceActivity : BaseActivity() {
         }
         headerRow.addView(TextView(this).apply {
             text = "05月20日"
-            setTextSizeRes(R.dimen.text_label)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
             setTextColor(palette.onSurface)
             typeface = Typeface.DEFAULT_BOLD
         })
         headerRow.addView(TextView(this).apply {
             text = " 第12周"
-            setTextSizeRes(R.dimen.text_micro)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 9f)
             setTextColor(palette.onSurfaceVariant)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -378,7 +378,6 @@ class AppearanceActivity : BaseActivity() {
 
         val weekLabels = arrayOf("一", "二", "三", "四", "五", "六", "日")
         val courseColors = ThemeManager.getCourseColors()
-        val blockAlpha = if (palette.isDark) 191 else 128
 
         for (day in 0 until 7) {
             val column = LinearLayout(this).apply {
@@ -390,7 +389,7 @@ class AppearanceActivity : BaseActivity() {
             // 周几表头
             column.addView(TextView(this).apply {
                 text = weekLabels[day]
-                setTextSizeRes(R.dimen.text_label)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
                 gravity = Gravity.CENTER
                 setTextColor(palette.onSurfaceVariant)
                 layoutParams = LinearLayout.LayoutParams(
@@ -407,13 +406,11 @@ class AppearanceActivity : BaseActivity() {
                 val color = courseColors[(day * 2 + i) % courseColors.size]
                 val bg = GradientDrawable().apply {
                     cornerRadius = dp(4).toFloat()
-                    setColor(
-                        androidx.core.graphics.ColorUtils.setAlphaComponent(color, blockAlpha)
-                    )
+                    setColor(palette.scheduleBlock(color))
                 }
                 column.addView(TextView(this).apply {
                     text = name
-                    setTextSizeRes(R.dimen.text_micro)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 9f)
                     gravity = Gravity.CENTER
                     setTextColor(Color.WHITE)
                     typeface = Typeface.DEFAULT_BOLD
@@ -438,15 +435,6 @@ class AppearanceActivity : BaseActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        // 虚线网格叠加层
-        val gridView = GridBackgroundView(this).apply {
-            rowCount = 2
-            columnCount = 7
-            gridColor = if (palette.isDark) 0x33FFFFFF else 0x22000000
-        }
-        container.addView(gridView, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
         container.addView(root, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))

@@ -60,6 +60,20 @@ data class M3ColorPalette(
         get() = if (isDark) mix(surface, 0xFFFFFFFF.toInt(), 0.12f)
         else mix(surface, outlineVariant, 0.16f)
 
+    /** 周课表用原始课程色叠在渐变上，保留底色和今日高亮。 */
+    fun scheduleBlock(color: Int): Int =
+        ColorUtils.setAlphaComponent(color, if (isDark) 191 else 128)
+
+    /** Keep the hue until more contrast is needed on the actual chip surface. */
+    fun labelInk(accent: Int, background: Int, target: Double = 4.5): Int {
+        val opaque = ColorUtils.setAlphaComponent(background, 255)
+        for (step in 0..20) {
+            val ink = mix(accent, onSurface, step / 20f)
+            if (ColorUtils.calculateContrast(ink, opaque) >= target) return ink
+        }
+        return onSurface
+    }
+
     private fun mix(base: Int, tint: Int, amount: Float): Int =
         ColorUtils.blendARGB(base, tint, amount)
 

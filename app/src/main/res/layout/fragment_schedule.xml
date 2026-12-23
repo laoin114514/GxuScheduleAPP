@@ -9,8 +9,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:fitsSystemWindows="true">
+        android:orientation="vertical">
 
         <!-- Header bar: date + week info -->
         <LinearLayout
@@ -19,50 +18,78 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="8dp">
+            android:minHeight="@dimen/home_header_height"
+            android:paddingStart="@dimen/page_margin"
+            android:paddingEnd="12dp"
+            android:paddingVertical="8dp">
 
             <LinearLayout
+                android:id="@+id/heading_week"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="vertical"
+                android:background="?attr/selectableItemBackground">
 
-                <TextView
-                    android:id="@+id/tv_week_info"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/schedule_week_placeholder"
-                    android:textSize="@dimen/text_caption"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/tv_week_info"
+                        style="@style/HomeTitle" />
+
+                    <TextView
+                        android:id="@+id/tv_week_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_week_status"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:textSize="@dimen/text_caption"
+                        android:textStyle="bold"
+                        android:textColor="?attr/colorPrimary" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/tv_date"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="2026/7/28"
-                    android:textSize="@dimen/text_title"
-                    android:textStyle="bold"
-                    android:textColor="?attr/colorPrimary" />
-
+                    android:textSize="@dimen/text_caption"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+                <TextView
+                    android:id="@+id/tv_countdown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="3dp"
+                    android:background="@drawable/bg_week_status"
+                    android:textSize="@dimen/text_caption"
+                    android:textColor="?attr/colorPrimary"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tv_countdown"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:text=""
-                android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="?attr/colorPrimary"
+            <ImageView
+                android:id="@+id/week_flight"
+                android:layout_width="106dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/art_flight"
                 android:visibility="gone" />
 
             <com.cherry.wakeupschedule.ui.widget.CircleIconButton
                 android:id="@+id/btn_refresh"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:src="@drawable/ic_mtrl_refresh"
                 android:contentDescription="刷新课表">
 
@@ -81,9 +108,8 @@
 
             <com.cherry.wakeupschedule.ui.widget.CircleIconButton
                 android:id="@+id/btn_menu"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:src="@drawable/ic_mtrl_menu"
                 android:contentDescription="课表菜单" />
 
@@ -114,28 +140,39 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- 全部 / 理论课 / 实践课：chip 由 ScheduleFragment 用 createAppChip 填充 -->
-                <LinearLayout
-                    android:id="@+id/ll_overview_filters"
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/overview_filters"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="4dp" />
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_week_status"
+                    app:tabMode="fixed"
+                    app:tabGravity="fill"
+                    app:tabMinWidth="0dp"
+                    app:tabPaddingStart="4dp"
+                    app:tabPaddingEnd="4dp"
+                    app:tabIndicator="@drawable/bg_filter_indicator"
+                    app:tabIndicatorColor="@android:color/transparent"
+                    app:tabIndicatorGravity="stretch"
+                    app:tabIndicatorFullWidth="true"
+                    app:tabIndicatorAnimationMode="elastic"
+                    app:tabIndicatorAnimationDuration="220"
+                    app:tabTextColor="?attr/colorOnSurfaceVariant"
+                    app:tabSelectedTextColor="?attr/colorOnPrimary" />
 
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1">
 
-                    <androidx.recyclerview.widget.RecyclerView
+                    <com.cherry.wakeupschedule.ui.widget.BouncyRecyclerView
                         android:id="@+id/rv_course_overview"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:paddingBottom="16dp"
                         android:clipToPadding="false"
-                        android:overScrollMode="never"
+                        android:overScrollMode="always"
                         android:scrollbars="none" />
 
                     <!-- 空状态：与周课表的「暂无课程」保持同一套视觉 -->
@@ -149,11 +186,9 @@
                         android:visibility="gone">
 
                         <ImageView
-                            android:layout_width="80dp"
-                            android:layout_height="80dp"
-                            android:src="@drawable/ic_mtrl_calendar_month"
-                            android:alpha="0.3"
-                            android:tint="?attr/colorOnSurfaceVariant"
+                            android:layout_width="174dp"
+                            android:layout_height="102dp"
+                            android:src="@drawable/art_campus"
                             android:contentDescription="@null" />
 
                         <TextView
@@ -171,21 +206,31 @@
 
     </LinearLayout>
 
-    <!-- 回到本周：只在本周之外的周课表显示，箭头指向本周（更早 → 右箭头，更晚 → 左箭头）；
-         总课表模式下随 viewPager 一起隐藏。放在 overlay_loading 之前，加载遮罩会盖住它 -->
-    <com.cherry.wakeupschedule.ui.widget.CircleIconButton
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_back_to_week"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
-        android:src="@drawable/ic_arrow_right"
-        android:contentDescription="回到本周"
-        android:visibility="gone" />
+        android:minHeight="48dp"
+        android:paddingHorizontal="14dp"
+        android:insetTop="2dp"
+        android:insetBottom="2dp"
+        android:elevation="4dp"
+        android:text="@string/back_to_this_week"
+        android:textColor="?attr/colorOnPrimary"
+        android:textSize="@dimen/text_body_small"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:backgroundTint="?attr/colorPrimary"
+        app:iconPadding="4dp"
+        app:iconSize="18dp"
+        app:iconTint="?attr/colorOnPrimary"
+        app:cornerRadius="24dp" />
 
     <!-- 课表加载遮罩：全页覆盖；背景在 ScheduleFragment.onViewCreated 里用
-         PageBackground.bottomColor 设置为 ColorDrawable（浅色/深色自动取对应值），
+         PageBackground.scheduleBottom 设置为 ColorDrawable（浅色/深色自动取对应值），
          与导航栏连成一片无缝表面，消除硬边界；阻断页面点击。
          注意：不要在这里写 android:background="@color/<状态色列表>" —— API <= 29 的
          ResourcesImpl 用字面前缀 "res/color/" 判断颜色资源，夜间变体

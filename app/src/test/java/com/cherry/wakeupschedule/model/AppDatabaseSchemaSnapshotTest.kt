@@ -51,7 +51,7 @@ class AppDatabaseSchemaSnapshotTest {
             .toSet()
 
         // 与 @Database(entities = [...]) 一一对应；新增实体而忘了重新导出会被这里拦下
-        val expected = setOf("courses", "account", "semesters", "cookies", "grades", "exam_schedules")
+        val expected = setOf("courses", "account", "semesters", "cookies", "grades", "exam_schedules", "grade_details", "grade_sync")
         assertEquals("schema 快照的表集合与实体清单不一致", expected, entities)
     }
 

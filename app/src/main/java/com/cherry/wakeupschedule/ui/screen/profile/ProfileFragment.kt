@@ -5,10 +5,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import com.cherry.wakeupschedule.ui.theme.PageBackground
-import com.cherry.wakeupschedule.ui.feedback.AppToast
-import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.fragment.findNavController
@@ -31,15 +29,19 @@ import com.cherry.wakeupschedule.service.UpdateService
 import com.cherry.wakeupschedule.ui.browser.InAppBrowser
 import com.cherry.wakeupschedule.ui.component.SemesterWheelDialog
 import com.cherry.wakeupschedule.ui.component.StyledDialog
+import com.cherry.wakeupschedule.ui.feedback.AppToast
 import com.cherry.wakeupschedule.ui.motion.Motion
 import com.cherry.wakeupschedule.ui.screen.schedule.ScheduleAppearanceSheet
+import com.cherry.wakeupschedule.ui.theme.PageBackground
+import com.cherry.wakeupschedule.ui.theme.ThemeManager
 import com.cherry.wakeupschedule.widget.ScheduleWidgetUpdateService
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.gxu.jwxt.model.Term
-import kotlinx.coroutines.CoroutineScope
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 
 /** 反馈建议问卷（腾讯问卷）：点击「反馈建议」用内置浏览器填写 */
 private const val FEEDBACK_SURVEY_URL = "https://wj.qq.com/s2/28554281/u3po/"
@@ -65,6 +67,15 @@ class ProfileFragment : Fragment() {
         PageBackground.apply(view)
         entrancePlayed = savedInstanceState?.getBoolean(KEY_ENTRANCE_PLAYED) ?: false
         settingsManager = SettingsManager(requireContext())
+        // 窄屏或大字时保留完整学号，把更新密码收成带无障碍说明的编辑按钮。
+        val config = resources.configuration
+        if (config.screenWidthDp < 340 * config.fontScale) {
+            view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_edit_account).apply {
+                text = null
+                iconPadding = 0
+                minimumWidth = Motion.dpInt(context, 48f)
+            }
+        }
         setupClickListeners(view)
         updateDisplay()
         updateAccountSection()
@@ -150,18 +161,14 @@ class ProfileFragment : Fragment() {
             }
         }
 
-        // 行按压统一走 Motion.press（与工具卡/底部导航同一手感）；
-        // 这些行内部没有其它 scale 动画，不会互相抢 transform
-        listOf(
-            R.id.item_bind_jwxt, R.id.item_profile, R.id.btn_edit_account, R.id.btn_unbind,
-            R.id.item_semester, R.id.item_theme_mode, R.id.item_schedule_appearance,
-            R.id.item_font_size, R.id.item_time_table, R.id.item_widget,
-            R.id.item_about, R.id.item_feedback
-        ).forEach { id -> view.findViewById<View>(id)?.let { Motion.press(it) } }
+        // 可滚动列表里的行不要加按压缩放：手指按下准备滑动时行会先缩小、
+        // 滚动被 ScrollView 接管后又回弹，看起来像「拖动前先粘一下」。
+        // 行的按压反馈统一交给布局里的 ?attr/selectableItemBackground（水波纹），
+        // 水波纹在滚动接管时会被系统直接取消，不会干扰滑动手感。
     }
 
     /**
-     * 首次进入「我的」页：分组卡片按 60ms 步进依次上浮淡入。
+     * 首次进入「我的」页：分组卡片按短间隔依次上浮淡入。
      * 布局里卡片没有单独 id，按 ScrollView 内容列的子项类型取（AppSectionHeader 不参与）。
      */
     private fun playGroupEntranceIfNeeded(root: View) {
@@ -182,7 +189,7 @@ class ProfileFragment : Fragment() {
         val scrollView = (root as? ViewGroup)?.let { parent ->
             (0 until parent.childCount)
                 .mapNotNull { parent.getChildAt(it) }
-                .filterIsInstance<ScrollView>()
+                .filterIsInstance<NestedScrollView>()
                 .firstOrNull()
         } ?: return emptyList()
         val column = scrollView.getChildAt(0) as? ViewGroup ?: return emptyList()
@@ -229,15 +236,26 @@ class ProfileFragment : Fragment() {
         val totalWeeks = settingsManager.getTotalWeeks()
         val tvRange = view?.findViewById<TextView>(R.id.tv_semester_date_range)
         val tvWeeks = view?.findViewById<TextView>(R.id.tv_total_weeks)
+        val progress = requireView().findViewById<LinearProgressIndicator>(R.id.semester_progress)
         if (startMs > 0 && totalWeeks > 0) {
+            progress.visibility = View.VISIBLE
+            val now = System.currentTimeMillis()
+            val week = if (now < startMs) 0 else ((now - startMs) / (7 * 86400000L)).toInt() + 1
+            progress.max = totalWeeks
+            progress.setProgressCompat(week.coerceIn(0, totalWeeks), Motion.enabled())
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
             val endCal = Calendar.getInstance().apply {
                 timeInMillis = startMs
                 add(Calendar.DAY_OF_YEAR, totalWeeks * 7 - 1)
             }
             tvRange?.text = "${sdf.format(startMs)} ~ ${sdf.format(endCal.time)}"
-            tvWeeks?.text = "${totalWeeks}周"
+            tvWeeks?.text = when {
+                week == 0 -> "未开学 · 共 $totalWeeks 周"
+                week > totalWeeks -> "已结束 · 共 $totalWeeks 周"
+                else -> "第 $week / $totalWeeks 周"
+            }
         } else {
+            progress.visibility = View.GONE
             tvRange?.text = "刷新课表后获取"
             tvWeeks?.text = "—"
         }
@@ -287,7 +305,15 @@ class ProfileFragment : Fragment() {
 
     private fun updateThemeModeDisplay(view: View) {
         val tv = view.findViewById<TextView>(R.id.tv_theme_mode_value)
-        tv?.text = ThemeModeManager.effectiveLabel(requireContext())
+        val context = view.context
+        tv.text = listOf(ThemeManager.currentPalette(context).name, ThemeModeManager.effectiveLabel(context))
+            .joinToString(" · ")
+        val details = buildList {
+            add("格高 " + settingsManager.getCourseCellHeight() + "dp")
+            if (settingsManager.isShowClassroom()) add("教室")
+            if (settingsManager.isShowTeacher()) add("教师")
+        }
+        view.findViewById<TextView>(R.id.tv_schedule_cell_height_value).text = details.joinToString(" · ")
     }
 
     private fun updateFontSizeDisplay(view: View) {
@@ -310,6 +336,6 @@ class ProfileFragment : Fragment() {
         private const val KEY_ENTRANCE_PLAYED = "profile_entrance_played"
 
         /** 分组卡片之间的错峰步进 */
-        private const val GROUP_STAGGER_STEP = 60L
+        private const val GROUP_STAGGER_STEP = 32L
     }
 }

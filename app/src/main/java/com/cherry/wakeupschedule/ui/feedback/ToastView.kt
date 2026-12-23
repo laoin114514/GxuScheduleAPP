@@ -85,7 +85,9 @@ internal class ToastView(context: Context) {
             setColor(ColorUtils.setAlphaComponent(accent, BADGE_ALPHA))
         }
         binding.tvBadge.setTextSizeRes(R.dimen.text_caption)
-        binding.tvBadge.setTextColor(accent)
+        val badgeSurface = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, BADGE_ALPHA), colors.surface)
+        val palette = com.cherry.wakeupschedule.ui.theme.ThemeManager.currentPalette(view.context)
+        binding.tvBadge.setTextColor(palette.labelInk(accent, badgeSurface))
         binding.tvBadge.setTypeface(Typeface.DEFAULT_BOLD)
 
         binding.vProgress.setBackgroundColor(ColorUtils.setAlphaComponent(accent, PROGRESS_ALPHA))

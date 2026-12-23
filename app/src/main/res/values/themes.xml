@@ -33,9 +33,10 @@
         <item name="colorOnSurfaceVariant">#49454F</item>
         <item name="colorSurfaceContainer">#F3EDF7</item>
         <item name="colorSurfaceContainerHigh">#ECE6F0</item>
-        <item name="colorSurfaceContainerLowest">#FFFEFF</item>
-        <item name="colorSurfaceContainerLow">#FCF8FB</item>
-        <item name="colorSurfaceContainerHighest">#F7F2F7</item>
+        <item name="colorSurfaceContainerLowest">#FFFDFE</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">#FBF7FB</item>
+        <item name="colorSurfaceContainerHighest">#F6F2F6</item>
         <item name="colorOutline">#79747E</item>
         <item name="colorOutlineVariant">#CAC4D0</item>
         <item name="android:colorBackground">#FFFBFE</item>
@@ -63,9 +64,10 @@
         <item name="colorOnSurfaceVariant">#43474E</item>
         <item name="colorSurfaceContainer">#F0F4FA</item>
         <item name="colorSurfaceContainerHigh">#EAEEF4</item>
-        <item name="colorSurfaceContainerLowest">#FFFEFF</item>
-        <item name="colorSurfaceContainerLow">#FCF8FB</item>
-        <item name="colorSurfaceContainerHighest">#F7F2F7</item>
+        <item name="colorSurfaceContainerLowest">#FEFEFF</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">#F9F8FC</item>
+        <item name="colorSurfaceContainerHighest">#F3F3F7</item>
         <item name="colorOutline">#73777F</item>
         <item name="colorOutlineVariant">#C3C7CF</item>
         <item name="android:colorBackground">#FDFCFF</item>
@@ -93,9 +95,10 @@
         <item name="colorOnSurfaceVariant">#3F4946</item>
         <item name="colorSurfaceContainer">#EFF5F1</item>
         <item name="colorSurfaceContainerHigh">#E9EFEB</item>
-        <item name="colorSurfaceContainerLowest">#FEFEFF</item>
-        <item name="colorSurfaceContainerLow">#FAF9FC</item>
-        <item name="colorSurfaceContainerHighest">#F4F4F7</item>
+        <item name="colorSurfaceContainerLowest">#FDFEFD</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">#F7F9F5</item>
+        <item name="colorSurfaceContainerHighest">#F1F4F0</item>
         <item name="colorOutline">#6F7976</item>
         <item name="colorOutlineVariant">#BEC9C5</item>
         <item name="android:colorBackground">#FBFDF9</item>
@@ -126,6 +129,7 @@
         <!-- 下列三档由 M3ColorPalette.surfaceContainerLowest/Low/Highest 按 surface/outlineVariant 派生，
              必须与代码逐位一致，否则布局里拿到的卡片底色和代码算出来的会分叉 -->
         <item name="colorSurfaceContainerLowest">#FFFEFB</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainerLowest</item>
         <item name="colorSurfaceContainerLow">#FCF8EF</item>
         <item name="colorSurfaceContainerHighest">#F8F3E7</item>
         <item name="colorOutline">#8A7652</item>
@@ -157,6 +161,7 @@
         <item name="colorSurfaceContainerHigh">#FBE8EA</item>
         <!-- 同鎏金：与代码派生值保持一致 -->
         <item name="colorSurfaceContainerLowest">#FFFCFD</item>
+        <item name="appPanelColor">?attr/colorSurfaceContainerLowest</item>
         <item name="colorSurfaceContainerLow">#FCF3F4</item>
         <item name="colorSurfaceContainerHighest">#F8EEEF</item>
         <item name="colorOutline">#837377</item>

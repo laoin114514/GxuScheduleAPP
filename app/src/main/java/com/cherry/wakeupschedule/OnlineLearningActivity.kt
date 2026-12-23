@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.WindowCompat
@@ -29,7 +28,6 @@ import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.gxu.jwxt.model.OnlineLearningAddress
 import com.gxu.jwxt.model.PageQuery
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * 线上上课页（只读查询）。
@@ -118,11 +116,6 @@ class OnlineLearningActivity : BaseActivity() {
             picker.collapse()
         }
 
-        btnQuery.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(themeColor(com.google.android.material.R.attr.colorPrimary))
-        }
         btnQuery.setOnClickListener { queryAddresses() }
 
         loadSemesters()
@@ -333,8 +326,6 @@ class OnlineLearningActivity : BaseActivity() {
 
     private fun hideStatus() = status.hide()
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
         /** 线上上课地址按课程返回，一学期 200 条足够（教务上限 500） */

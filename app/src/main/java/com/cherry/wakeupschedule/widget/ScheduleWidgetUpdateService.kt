@@ -89,6 +89,7 @@ class ScheduleWidgetUpdateService {
          * 实例 id 用进程内缓存，不再逐个 getAppWidgetIds。
          */
         fun triggerUpdate(context: Context) {
+            ExamWidgetProvider.update(context)
             if (!hasAnyWidget(context)) {
                 // 这里保留 cancel：旧版本/移除瞬间残留的 30 分钟链醒来时会走到这里，一次就自愈
                 cancelScheduledUpdate(context)

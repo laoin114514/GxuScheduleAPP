@@ -39,7 +39,10 @@ data class GradeEntity(
     @ColumnInfo(name = "class_id")
     val classId: String = "",
 
-    /** 学号 ID xh_id（哈希串），查成绩详情用 */
+    /**
+     * 当前一次教务响应的 xh_id（逐行加密串），仅作为成绩详情接口的参数使用。
+     * 每次同步都会变化，不能用于跨次同步的记录身份（见 GradeChanges）。
+     */
     @ColumnInfo(name = "student_id")
     val studentId: String = "",
 
@@ -109,5 +112,13 @@ data class GradeEntity(
 
     /** 本地写入时间戳（毫秒） */
     @ColumnInfo(name = "updated_at")
-    val updatedAt: Long = 0
+    val updatedAt: Long = 0,
+    @ColumnInfo(name = "unread_change", defaultValue = "''")
+    val change: String = ""
 )
+
+@Entity(tableName = "grade_sync", foreignKeys = [
+    ForeignKey(entity = SemesterEntity::class, parentColumns = ["id"],
+        childColumns = ["semesterId"], onDelete = ForeignKey.CASCADE)
+])
+data class GradeSync(@PrimaryKey val semesterId: Long, val syncedAt: Long)

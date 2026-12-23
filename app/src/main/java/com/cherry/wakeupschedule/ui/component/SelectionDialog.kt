@@ -13,7 +13,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import androidx.core.widget.NestedScrollView
 import android.widget.TextView
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.ui.feedback.AppToast
@@ -133,7 +133,7 @@ class SelectionDialog private constructor(
                     updateOptionRowState(llOptions.getChildAt(i) as LinearLayout, i == index)
                 }
                 // 将选中项滚动到可见区域
-                val sv = findViewById<ScrollView>(R.id.sv_options)
+                val sv = findViewById<NestedScrollView>(R.id.sv_options)
                 val rowTop = index * itemHeight
                 val rowBottom = rowTop + itemHeight
                 val scrollY = sv.scrollY
@@ -150,7 +150,7 @@ class SelectionDialog private constructor(
 
         // 选项超过 6 项时限制可见高度
         if (options.size > maxVisibleItems) {
-            val sv = findViewById<ScrollView>(R.id.sv_options)
+            val sv = findViewById<NestedScrollView>(R.id.sv_options)
             sv.layoutParams = (sv.layoutParams as LinearLayout.LayoutParams).apply {
                 height = maxVisibleItems * itemHeight
             }

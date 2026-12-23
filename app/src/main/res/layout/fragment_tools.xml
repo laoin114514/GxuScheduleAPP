@@ -3,7 +3,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true"
     android:background="@drawable/bg_page_gradient">
 
     <LinearLayout
@@ -11,30 +10,15 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- 顶栏：搜索 · 标题 · 头像 -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="@dimen/top_bar_height">
-
-            <ImageButton
-                android:id="@+id/btn_tools_search"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_gravity="center_vertical|start"
-                android:layout_marginStart="8dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="搜索工具"
-                android:src="@drawable/ic_mtrl_search"
-                app:tint="?attr/colorPrimary" />
+            android:layout_height="@dimen/home_header_height">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="工具"
-                android:textSize="@dimen/text_headline"
-                android:textStyle="bold"
-                android:textColor="?attr/colorPrimary" />
+                style="@style/HomeTitle"
+                android:layout_gravity="center_vertical|start"
+                android:layout_marginStart="@dimen/page_margin"
+                android:text="@string/tools_title" />
 
             <com.cherry.wakeupschedule.ui.widget.CircleIconButton
                 android:id="@+id/btn_tools_avatar"
@@ -49,9 +33,9 @@
         <!-- 搜索框 -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginHorizontal="20dp"
-            android:layout_marginTop="2dp"
+            android:addStatesFromChildren="true"
             android:background="@drawable/bg_tools_search">
 
             <ImageView
@@ -67,17 +51,30 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_marginStart="42dp"
-                android:layout_marginEnd="12dp"
+                android:layout_marginEnd="48dp"
                 android:background="@null"
-                android:hint="搜索工具…"
+                android:hint="@string/tools_search_hint"
                 android:imeOptions="actionSearch"
                 android:importantForAutofill="no"
                 android:inputType="text"
                 android:maxLines="1"
                 android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOutline"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
                 android:textSize="@dimen/text_body_small"
-            android:autoHandwritingEnabled="false" />
+                android:autoHandwritingEnabled="false" />
+
+            <ImageButton
+                android:id="@+id/btn_tools_clear"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="end|center_vertical"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/tools_search_empty_action"
+                android:padding="14dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close"
+                android:visibility="invisible"
+                app:tint="?attr/colorOnSurfaceVariant" />
         </FrameLayout>
 
         <!-- 内容区：列表 + 搜索无结果空状态（只覆盖列表区，保留顶栏与搜索框） -->
@@ -87,12 +84,13 @@
             android:layout_weight="1"
             android:layout_marginTop="8dp">
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.cherry.wakeupschedule.ui.widget.BouncyRecyclerView
                 android:id="@+id/recycler_tools"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:paddingBottom="20dp"
+                android:overScrollMode="always"
                 android:scrollbars="none" />
 
             <LinearLayout
@@ -104,19 +102,27 @@
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    android:alpha="0.3"
-                    android:src="@drawable/ic_mtrl_search"
-                    app:tint="?attr/colorOnSurfaceVariant" />
+                    android:layout_width="124dp"
+                    android:layout_height="56dp"
+                    android:src="@drawable/art_flight"
+                    android:contentDescription="@null" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:text="未找到相关工具"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
+                    android:layout_marginTop="10dp"
+                    android:text="@string/tools_search_empty"
+                    android:textStyle="bold"
+                    android:textSize="@dimen/text_subtitle"
+                    android:textColor="?attr/colorOnSurface" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_show_all_tools"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/tools_show_all" />
             </LinearLayout>
         </FrameLayout>
 

@@ -37,7 +37,7 @@ internal data class NextCourseTimeline(
             val todayDayOfWeek = if (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) 7
             else calendar.get(Calendar.DAY_OF_WEEK) - 1
             val nowMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-            val currentWeek = CourseTimeUtils.getCurrentWeek(settingsManager)
+            val currentWeek = CourseTimeUtils.getWeekForDate(settingsManager, calendar.timeInMillis)
 
             val allCourses = CourseDataManager.getAllCoursesSafely(context)
             val todayCourses = allCourses
@@ -53,13 +53,13 @@ internal data class NextCourseTimeline(
                 CourseTimeUtils.getStartMinutes(context, it) > nowMinutes
             }
 
-            val todayMidnight = Calendar.getInstance().apply {
+            val tomorrowMillis = (calendar.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }.timeInMillis
-            val tomorrowMillis = todayMidnight + 24 * 60 * 60 * 1000L
             val tomorrowDayOfWeek = todayDayOfWeek % 7 + 1
             // 明天可能已经跨进下一周：按明天的日期取周次再过滤，不能直接复用当前周
             val tomorrowWeek = CourseTimeUtils.getWeekForDate(settingsManager, tomorrowMillis)

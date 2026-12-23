@@ -55,12 +55,12 @@
             android:layout_weight="1"
             android:layout_marginTop="8dp">
 
-            <androidx.recyclerview.widget.RecyclerView
+            <com.cherry.wakeupschedule.ui.widget.BouncyRecyclerView
                 android:id="@+id/rv_buildings"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:overScrollMode="never"
+                android:overScrollMode="always"
                 android:paddingBottom="16dp" />
 
             <TextView

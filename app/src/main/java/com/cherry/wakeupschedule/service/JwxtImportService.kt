@@ -1,6 +1,7 @@
 package com.cherry.wakeupschedule.service
 
 import android.content.Context
+import kotlinx.coroutines.launch
 import android.util.Log
 import com.cherry.wakeupschedule.model.Course
 import com.cherry.wakeupschedule.model.SemesterEntity
@@ -511,6 +512,7 @@ object JwxtImportService {
         context: Context,
         semester: SemesterEntity
     ): Result<Int> {
+        val account = JwxtAuthManager.getBoundUsername()
         val fullName = "${semester.academicYear}学年 ${semester.termName}"
         val (year, termCode) = getYearTermForSemester(fullName)
         val term = com.gxu.jwxt.model.Term.fromCode(termCode)
@@ -573,6 +575,22 @@ object JwxtImportService {
                         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
                         val startMs = sdf.parse(startStr)?.time ?: 0
                         SemesterManager.updateDates(semester.sortOrder, startMs, weeks)
+                    }
+                }
+
+                // 课表和校历都已落库，再通知桌面，避免沿用旧学期周数。
+                CourseDataManager.getInstance(context).refreshCourses()
+
+                val app = context.applicationContext
+                if (ExamScheduleImportService.syncEnabled(app)) {
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        if (account.isBlank() || account != JwxtAuthManager.getBoundUsername()) return@launch
+                        try {
+                            ExamScheduleImportService.fetchAndSaveExamsForSemester(app, semester)
+                                .onFailure { Log.w(TAG, "同步考试失败，保留缓存", it) }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "同步考试异常", e)
+                        }
                     }
                 }
 

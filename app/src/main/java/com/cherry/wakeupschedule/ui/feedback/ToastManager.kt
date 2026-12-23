@@ -64,7 +64,7 @@ internal object ToastManager {
      * 本项目所有弹层（课表菜单、课程详情、外观面板、学期滚轮、StyledDialog、AlertDialog…）
      * 都是独立 Dialog 窗口：提示卡挂在 Activity content 里时会被弹层遮罩压暗、甚至被弹层
      * 内容盖住（docs/UI-优化方案.md 的「Toast 暗区」P0）。只要存在弹层，就把容器搬到
-     * 一个**全屏透明的顶层提示浮层**里 —— 位置仍固定在屏幕顶部（与无弹层时完全一致），
+     * 一个**按内容高度显示的顶部提示浮层**里 —— 位置仍固定在屏幕顶部（与无弹层时完全一致），
      * 只是层级压在所有弹层之上。
      */
     private val dialogDecors = ArrayList<WeakReference<View>>()
@@ -72,7 +72,7 @@ internal object ToastManager {
     /** 弹层先于 Activity 宿主就绪时（如恢复弹窗在 onCreate 里弹出）暂存 DecorView，等宿主就绪补挂 */
     private val pendingDialogDecors = ArrayList<WeakReference<View>>()
 
-    /** 弹层打开期间承载提示卡的全屏透明浮层（不抢焦点、不拦触摸，位置固定在屏幕顶部） */
+    /** 弹层打开期间承载提示卡的顶部提示浮层（不抢焦点、不拦触摸，位置固定在屏幕顶部） */
     private var overlayDialog: Dialog? = null
     private var overlayRoot: FrameLayout? = null
 
@@ -188,7 +188,10 @@ internal object ToastManager {
     private fun moveContainerToCurrentTarget() {
         val host = container ?: return
         val activity = hostRef?.get() ?: return
-        val target: ViewGroup = if (dialogDecors.isNotEmpty()) {
+        // 空提示层不能常驻弹窗上方，尤其不能覆盖其他进程的软键盘。
+        val needsOverlay = dialogDecors.isNotEmpty() && host.stack.childCount > 0
+        if (!needsOverlay) dismissOverlay()
+        val target: ViewGroup = if (needsOverlay) {
             ensureOverlay(activity) ?: return
         } else {
             activity.findViewById<ViewGroup>(android.R.id.content) ?: return
@@ -199,7 +202,7 @@ internal object ToastManager {
             host,
             ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (needsOverlay) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
         // Activity content 与提示浮层的窗口 inset 行为不同（有的窗口消费状态栏、有的不消费，
@@ -257,10 +260,10 @@ internal object ToastManager {
     }
 
     /**
-     * 创建/复用全屏透明的顶层提示浮层。
+     * 创建/复用按内容高度显示的顶部提示浮层。
      *
      * 为什么需要它：居中弹窗（StyledDialog / AlertDialog…）的窗口只有弹窗那么大，
-     * 把提示卡放进弹窗窗口会让提示位置跟着弹窗跑；这里用独立全屏浮层承载，
+     * 把提示卡放进弹窗窗口会让提示位置跟着弹窗跑；这里用独立顶部浮层承载，
      * 提示位置与"无弹层"时完全一致（屏幕顶部居中），只是层级在弹层之上。
      *
      * 浮层不抢焦点、不接收触摸（[WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE]），
@@ -271,8 +274,8 @@ internal object ToastManager {
         overlayRoot?.let { if (overlayDialog?.isShowing == true) return it }
         dismissOverlay()
         return try {
-            // 用非浮动的全屏窗口样式（与底部弹层同款 windowIsFloating=false）：窗口从屏幕
-            // 顶端 (0,0) 开始铺满整个屏幕，配合下面显式指定的状态栏留白，位置可精确确定。
+            // 顶部窗口仅包住提示卡。NOT_FOCUSABLE 和 ALT_FOCUSABLE_IM 同时设置，
+            // 确保窗口位于输入法下方，键盘区域不会因应用浮层遮挡而丢弃触摸。
             val dialog = Dialog(activity, R.style.BottomSheetDialog)
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
@@ -284,13 +287,14 @@ internal object ToastManager {
                 clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 addFlags(
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 )
                 setGravity(Gravity.TOP)
                 addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
                 setLayout(
                     WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
                 )
                 attributes = attributes.apply { windowAnimations = 0 }
             }
@@ -352,6 +356,7 @@ internal object ToastManager {
         timers.clear()
         policy.clear()
         container?.stack?.removeAllViews()
+        moveContainerToCurrentTarget()
         views.clear()
         dismissingIds.clear()
         pending.clear()
@@ -430,6 +435,7 @@ internal object ToastManager {
         toastView.onDismissRequested = { removeCard(request.id, animate = true) }
         views[request.id] = toastView
         hostContainer.stack.addView(toastView.view, cardParams(host))
+        if (hostContainer.stack.childCount == 1) moveContainerToCurrentTarget()
 
         if (animate) toastView.playEnter()
         // 页面切换重画时按剩余时长续播（至少留 600ms），避免卡片一闪而过
@@ -480,6 +486,7 @@ internal object ToastManager {
         val now = SystemClock.uptimeMillis()
         if (hostRef?.get() != null && container != null) {
             policy.onDismissed(id, now)?.let { next -> renderCard(next, animate = true) }
+            if (container?.stack?.childCount == 0) moveContainerToCurrentTarget()
         } else {
             policy.forget(id)
         }

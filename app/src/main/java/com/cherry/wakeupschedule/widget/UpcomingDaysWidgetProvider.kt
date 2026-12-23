@@ -2,7 +2,6 @@ package com.cherry.wakeupschedule.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -23,7 +22,7 @@ import java.util.Calendar
  *   （旧实现每次刷新都通知，两个 RemoteViewsFactory 就各重载一遍，还会重置滚动条）；
  * - 15 分钟周期闹钟挂上后不再重复 set。
  */
-class UpcomingDaysWidgetProvider : AppWidgetProvider() {
+class UpcomingDaysWidgetProvider : AdaptiveWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.cherry.wakeupschedule.widget.upcoming.ACTION_REFRESH"
@@ -75,7 +74,7 @@ class UpcomingDaysWidgetProvider : AppWidgetProvider() {
         WidgetPresence.markUpdated(UpcomingDaysWidgetProvider::class.java, appWidgetIds)
         if (appWidgetIds.isNotEmpty()) {
             // 各实例内容完全一致：一份 RemoteViews 一次 IPC 批量下发
-            appWidgetManager.updateAppWidget(appWidgetIds, buildRemoteViews(context))
+            appWidgetManager.submitStyled(context, appWidgetIds, buildRemoteViews(context))
 
             // 通知两个 ListView 数据变化。列表内容只在跨天 / 课程数据 / 课程状态变化时才会变，
             // 用签名去重，避免每次刷新都让两个 RemoteViewsFactory 全量重载（还会重置滚动条）
@@ -128,6 +127,8 @@ class UpcomingDaysWidgetProvider : AppWidgetProvider() {
 
     private fun buildRemoteViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_upcoming_days)
+        views.setTextColor(R.id.tv_widget_date, widgetAccent(context))
+        views.setTextColor(R.id.tv_today_label, widgetAccent(context))
         try {
             views.setOnClickPendingIntent(R.id.widget_container, clickPendingIntent(context))
         } catch (e: Exception) { e.printStackTrace() }
@@ -209,19 +210,5 @@ class UpcomingDaysWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun calculateCurrentWeek(settingsManager: SettingsManager): Int {
-        val startDate = settingsManager.getSemesterStartDate()
-        if (startDate == 0L) {
-            return settingsManager.getDefaultWeek()
-        }
-        return (((System.currentTimeMillis() - startDate) / (1000 * 60 * 60 * 24)).toInt() / 7 + 1).coerceIn(1, settingsManager.getTotalWeeks())
-    }
 
-    private fun calculateWeekForDay(settingsManager: SettingsManager, calendar: Calendar): Int {
-        val startDate = settingsManager.getSemesterStartDate()
-        if (startDate == 0L) {
-            return settingsManager.getDefaultWeek()
-        }
-        return (((calendar.timeInMillis - startDate) / (1000 * 60 * 60 * 24)).toInt() / 7 + 1).coerceIn(1, settingsManager.getTotalWeeks())
-    }
 }

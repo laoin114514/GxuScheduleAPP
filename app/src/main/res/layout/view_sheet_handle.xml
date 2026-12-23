@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sheet_handle"
+    android:layout_width="match_parent"
+    android:layout_height="34dp"
+    android:contentDescription="@string/sheet_close"
+    android:focusable="true">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center"
+        android:alpha="0.38"
+        android:background="@drawable/bg_drag_handle" />
+</FrameLayout>

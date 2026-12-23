@@ -6,7 +6,6 @@ import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
-import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
@@ -237,7 +236,7 @@ object ScheduleAppearanceControls {
 
         val dialog = StyledDialog.Builder(context)
             .title("课程格子高度")
-            .view(dialogView)
+            .view(dialogView, focus = etHeight)
             .positiveButton("应用", validate = { validateHeight() }) {
                 val typed = etHeight.text.toString().trim().toIntOrNull()
                 if (typed != null) {
@@ -268,9 +267,6 @@ object ScheduleAppearanceControls {
             }
         }
 
-        // 弹窗展示后拉起键盘并聚焦输入框，省掉一次点击
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        etHeight.requestFocus()
         etHeight.setOnEditorActionListener { _, _, _ ->
             // 键盘回车即应用
             etHeight.text.toString().toIntOrNull()?.let {

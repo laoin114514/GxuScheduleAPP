@@ -462,7 +462,13 @@ object JwxtAuthManager {
     fun getBoundUsername(): String = JwxtAccountManager.getUsername()
 
     fun unbind() {
+        App.instance.getSharedPreferences("room_preferences", 0).edit().clear().apply()
+        App.instance.getSharedPreferences("exam_notes", 0).edit().clear().apply()
+        App.instance.getSharedPreferences("level_history", 0).edit().clear().apply()
+        ExamAlarms.clear(App.instance)
+        GradeDetails.clear()
         JwxtAccountManager.clear()
+        com.cherry.wakeupschedule.widget.ExamWidgetProvider.update(App.instance)
         // 清除持久化会话与健康档案，避免残留 cookie / 节点记录影响下次绑定
         RoomCookieJar.clear()
         JwxtSessionHealthStore.clear()
@@ -473,6 +479,7 @@ object JwxtAuthManager {
         // 清空课程显示
         CourseDataManager.getInstance(App.instance).switchSemester(0L)
         // 清空上次绩点计算结果：学期表重建后旧结果已失效，且换账号后不应展示上一个账号的绩点
+        App.instance.getSharedPreferences("gpa_plans", 0).edit().clear().apply()
         GpaResultStore(App.instance).clear()
         destroyClient()
     }
