@@ -24,7 +24,11 @@ internal object ExamNotifications {
 
     private fun settings(c: Context) = c.getSharedPreferences("exam_display", Context.MODE_PRIVATE)
 
-    fun ordinary(c: Context) = settings(c).getBoolean(COMPAT, false)
+    internal fun isVivo(brand: String = Build.BRAND, manufacturer: String = Build.MANUFACTURER) =
+        listOf(brand, manufacturer).any { it.equals("vivo", true) || it.equals("iQOO", true) }
+
+    // OriginOS 6 会将常驻提醒排除在锁屏列表外。仅调整默认值，尊重用户已保存的选择。
+    fun ordinary(c: Context) = settings(c).getBoolean(COMPAT, isVivo())
 
     fun setOrdinary(c: Context, enabled: Boolean) {
         settings(c).edit().putBoolean(COMPAT, enabled).apply()

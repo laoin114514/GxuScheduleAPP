@@ -101,14 +101,21 @@ internal object ExamAlarms {
         schedule(c, ExamNotifications.TEST, System.currentTimeMillis() + 8_000L)
     }
 
+    fun canScheduleExactly(c: Context) = android.os.Build.VERSION.SDK_INT < 31 ||
+        c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
     private fun schedule(c: Context, key: String, at: Long) {
         val alarms = c.getSystemService(AlarmManager::class.java)
         val pending = alarm(c, key)
-        try {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-        } catch (_: SecurityException) {
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        if (canScheduleExactly(c)) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+                return
+            } catch (_: SecurityException) {
+                // 权限可能在检查后被撤销，仍保留非精确提醒。
+            }
         }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     }
 }
 

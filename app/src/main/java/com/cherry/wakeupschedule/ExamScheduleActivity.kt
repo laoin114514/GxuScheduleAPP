@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Build
 import android.app.NotificationManager
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import com.cherry.wakeupschedule.service.ExamNotifications
 import com.cherry.wakeupschedule.service.ExamAlarms
@@ -378,19 +379,30 @@ class ExamScheduleActivity : BaseActivity() {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = ExamNotifications.channel(this)
         val ordinary = ExamNotifications.ordinary(this)
-        val vivo = listOf(Build.BRAND, Build.MANUFACTURER).any {
-            it.equals("vivo", true) || it.equals("iQOO", true)
-        }
+        val vivo = ExamNotifications.isVivo()
+        val exact = ExamAlarms.canScheduleExactly(this)
         val instructions = buildString {
             append(ExamNotifications.status(this@ExamScheduleActivity))
-            append("\n\n请在系统设置中允许锁屏通知。锁屏看不到常驻提醒时，可改用普通通知测试。")
-            if (vivo) append("\n\n原子岛和熄屏卡片需要 vivo 原子通知场景接入，目前未接入。熄屏图标请在系统「熄屏显示」中查看可选应用。")
-            else if (Build.VERSION.SDK_INT >= 36) append("\n\n常驻模式下，开考前一小时至考试结束会请求系统实时通知。")
+            if (!exact) append("\n未允许「闹钟与提醒」，通知可能延迟。")
+            if (vivo) {
+                append("\n\nOriginOS 建议使用普通通知，并开启锁屏和熄屏通知。若亮屏才收到提醒，请在应用信息 → 电量 → 后台耗电管理中允许后台耗电。")
+                append("\n\n熄屏可显示图标。原子岛和熄屏卡片尚未接入。")
+            } else {
+                append("\n\n请在系统设置中允许锁屏通知。锁屏看不到常驻提醒时，可改用普通通知测试。")
+                if (Build.VERSION.SDK_INT >= 36) append("\n\n常驻模式下，开考前一小时至考试结束会请求系统实时通知。")
+            }
         }
         fun openSettings(action: String) {
-            val intent = Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            if (action == Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) {
-                intent.putExtra(Settings.EXTRA_CHANNEL_ID, ExamNotifications.CHANNEL)
+            val intent = Intent(action).apply {
+                if (action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS ||
+                    action == Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) {
+                    data = Uri.fromParts("package", packageName, null)
+                } else {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    if (action == Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) {
+                        putExtra(Settings.EXTRA_CHANNEL_ID, ExamNotifications.CHANNEL)
+                    }
+                }
             }
             runCatching { notificationSettings.launch(intent) }.onFailure {
                 toast("系统未提供此入口，请在设置中查看应用通知")
@@ -421,7 +433,12 @@ class ExamScheduleActivity : BaseActivity() {
         }
         options += "应用通知与锁屏设置" to { openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
         options += "考试提醒类别设置" to { openSettings(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) }
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (!exact && Build.VERSION.SDK_INT >= 31) {
+            options += "允许闹钟与提醒" to { openSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }
+        }
+        if (vivo) {
+            options += "应用信息 · 后台耗电管理" to { openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+        } else if (Build.VERSION.SDK_INT >= 36) {
             options += "Android 实时通知设置" to { openSettings("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS") }
         }
         StyledDialog.Builder(this).title("提醒显示与测试").message(instructions)

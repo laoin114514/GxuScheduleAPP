@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ExamNotificationsTest {
+    @Test fun recognizesOriginOsBrands() {
+        assertTrue(ExamNotifications.isVivo("vivo", "vivo"))
+        assertTrue(ExamNotifications.isVivo("iQOO", "other"))
+        assertTrue(ExamNotifications.isVivo("other", "VIVO"))
+        assertFalse(ExamNotifications.isVivo("google", "Google"))
+    }
+
     @Test fun countdownAndOrdinaryMode() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         fun build(ordinary: Boolean, live: Boolean) = ExamNotifications.build(
