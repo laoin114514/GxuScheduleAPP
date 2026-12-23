@@ -127,14 +127,14 @@ class GradeDetailDialog private constructor(
     }
 
     fun actions(impact: () -> Unit, share: () -> Unit, course: () -> Unit) {
+        findViewById<View>(R.id.btn_grade_share).setOnClickListener { share() }
         findViewById<View>(R.id.btn_grade_more).setOnClickListener {
             StyledDialog.Builder(context).title("成绩操作")
-                .items(listOf("反推期末最低分", "查看绩点贡献", "分享脱敏成绩图", "查看对应课表")) {
+                .items(listOf("反推期末最低分", "查看绩点贡献", "查看对应课表")) {
                     when (it) {
                         0 -> context.targets(detail = latest)
                         1 -> impact()
-                        2 -> share()
-                        3 -> course()
+                        2 -> course()
                     }
                 }.negativeButton("取消").show()
         }

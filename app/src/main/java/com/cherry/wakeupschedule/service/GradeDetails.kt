@@ -67,12 +67,9 @@ internal object GradeDetails {
         }
     }
 
-    fun fresh(entry: GradeDetailEntity, detail: GradeDetail, historical: Boolean, now: Long): Boolean {
-        val age = now - entry.fetchedAt
-        if (age < 0) return false
-        if (!detail.hasBreakdown() && detail.rows.none { !it.label.contains("总评") }) return age < 6 * 3600000L
-        return historical || age < 24 * 3600000L
-    }
+    // 已结束学期也可能补录分项，按上次成功同步的时间计算有效期。
+    fun fresh(entry: GradeDetailEntity, now: Long): Boolean =
+        now - entry.fetchedAt in 0 until 24 * 60 * 60 * 1000L
 
     class Record(
         private val db: AppDatabase,

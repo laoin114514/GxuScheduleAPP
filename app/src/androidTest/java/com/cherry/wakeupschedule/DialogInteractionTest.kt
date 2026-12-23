@@ -84,6 +84,7 @@ class DialogInteractionTest {
 
     @Test fun gradeDetailsExpandAndLaunchTargetForm() {
         ActivityScenario.launch(GradeQueryActivity::class.java).use { scenario ->
+            var shares = 0
             lateinit var dialog: GradeDetailDialog
             scenario.onActivity { page ->
                 val grade = GradeEntity(semesterId = 8, courseName = "高等数学（上）", score = "86",
@@ -97,9 +98,11 @@ class DialogInteractionTest {
                     addRow("平时成绩", "40% 95")
                 })
                 dialog.status("已缓存 · 2026-12-15 10:00") {}
-                dialog.actions({}, {}, {})
+                dialog.actions({}, { shares++ }, {})
             }
             try {
+                onView(withText("分享")).inRoot(isDialog()).perform(click())
+                assertEquals(1, shares)
                 onView(withText("平时成绩（占 40%）")).inRoot(isDialog()).check(matches(isDisplayed()))
                 onView(withText("展开课程信息  ＋")).inRoot(isDialog()).perform(scrollTo(), click())
                 onView(withText("示例教师")).inRoot(isDialog()).perform(scrollTo()).check(matches(isDisplayed()))

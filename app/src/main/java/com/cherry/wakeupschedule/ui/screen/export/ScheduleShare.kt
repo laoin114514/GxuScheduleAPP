@@ -76,17 +76,22 @@ object ScheduleShare {
      * @param file 由 [prepareShareFile] 写出的缓存文件
      * @param chooserTitle 分享面板标题（如「分享课表」）
      */
-    fun buildShareIntent(context: Context, file: File, chooserTitle: String): Intent {
-        val uri = FileProvider.getUriForFile(
-            context, "${context.packageName}.fileprovider", file
-        )
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = MIME_TYPE
-            putExtra(Intent.EXTRA_STREAM, uri)
-            // 部分接收方通过 clipData 拿 URI 授权，与 flag 一起给出更稳
-            clipData = ClipData.newRawUri(null, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    fun buildShareIntent(context: Context, file: File, chooserTitle: String): Intent =
+        buildShareIntent(context, listOf(file), chooserTitle)
+
+    fun buildShareIntent(context: Context, files: List<File>, chooserTitle: String): Intent {
+        require(files.isNotEmpty())
+        val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         }
+        send.type = MIME_TYPE
+        send.clipData = ClipData.newRawUri(null, uris.first()).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return Intent.createChooser(send, chooserTitle)
     }
 

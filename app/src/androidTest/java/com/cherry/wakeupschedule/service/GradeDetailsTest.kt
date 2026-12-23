@@ -39,10 +39,11 @@ class GradeDetailsTest {
         assertEquals("90", copy.totalScore)
         assertNull(copy.finalScore)
         assertEquals("85", copy.rows.single().value)
-        assertTrue(GradeDetails.fresh(entry, copy, false, 100))
-        assertFalse(GradeDetails.fresh(entry, copy, false, 86400100))
-        assertTrue(GradeDetails.fresh(entry, copy, true, 86400100))
-        assertFalse(GradeDetails.fresh(entry, GradeDetail().apply { totalScore = "90" }, true, 21600100))
+        assertFalse(GradeDetails.fresh(entry, 99))
+        assertTrue(GradeDetails.fresh(entry, 100))
+        assertTrue(GradeDetails.fresh(entry, 86400099))
+        assertFalse(GradeDetails.fresh(entry, 86400100))
+        assertFalse(GradeDetails.fresh(entry, 86400101))
     }
 
     @Test fun offlineReopenAndRaceGuards() = runBlocking {

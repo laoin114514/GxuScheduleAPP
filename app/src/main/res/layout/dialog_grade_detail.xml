@@ -115,6 +115,18 @@
             android:background="?attr/selectableItemBackground" />
 
         <TextView
+            android:id="@+id/btn_grade_share"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:paddingHorizontal="16dp"
+            android:text="分享"
+            android:textSize="@dimen/text_body_small"
+            android:textColor="?attr/colorPrimary"
+            android:background="?attr/selectableItemBackground" />
+
+        <TextView
             android:id="@+id/btn_close"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

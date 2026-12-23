@@ -2,6 +2,7 @@ package com.cherry.wakeupschedule
 
 import android.os.Bundle
 import com.cherry.wakeupschedule.ui.screen.grade.GradeExport
+import com.cherry.wakeupschedule.ui.screen.grade.GradeShare
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -498,6 +499,14 @@ class GradeQueryActivity : BaseActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add("分享本学期成绩").setOnMenuItemClickListener {
+            shareGrades(allSemesters = false)
+            true
+        }
+        menu.add("分享全部成绩").setOnMenuItemClickListener {
+            shareGrades(allSemesters = true)
+            true
+        }
         menu.add("导出当前成绩列表").setOnMenuItemClickListener {
             when {
                 hidden -> toast("请先显示成绩")
@@ -536,10 +545,34 @@ class GradeQueryActivity : BaseActivity() {
         return true
     }
 
-    private fun historical(id: Long, now: Long): Boolean {
-        val semester = SemesterManager.getAll().find { it.id == id } ?: return false
-        return semester.startDate > 0 && semester.totalWeeks > 0 &&
-            now >= semester.startDate + semester.totalWeeks * 7L * 86400000L
+    private var sharing = false
+
+    private fun shareGrades(allSemesters: Boolean) {
+        if (hidden) return toast("请先显示成绩")
+        if (querying || sharing) return toast("请稍候再分享")
+        val account = JwxtAuthManager.getBoundUsername()
+        val semesterId = if (allSemesters) null else currentSemester()?.id ?: return toast("请先选择学期")
+        sharing = true
+        lifecycleScope.launch {
+            try {
+                val grades = if (semesterId == null) gradeDataManager.loadAllGrades()
+                    else gradeDataManager.loadGrades(semesterId)
+                if (hidden || account != JwxtAuthManager.getBoundUsername()) return@launch
+                if (grades.isEmpty()) {
+                    toast(if (allSemesters) "暂无可分享成绩" else "本学期暂无可分享成绩")
+                    return@launch
+                }
+                val labels = SemesterManager.getAll().associate { it.id to it.label }
+                val intent = GradeShare.prepare(this@GradeQueryActivity, GradeShare.rows(grades, labels))
+                if (!hidden && account == JwxtAuthManager.getBoundUsername()) startActivity(intent)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toast("无法分享成绩，请重试")
+            } finally {
+                sharing = false
+            }
+        }
     }
 
     private fun cacheDetails(grades: List<GradeEntity>) {
@@ -557,8 +590,7 @@ class GradeQueryActivity : BaseActivity() {
                     check(record.valid())
                     val cached = record.cached()
                     val now = System.currentTimeMillis()
-                    if (cached == null || !GradeDetails.fresh(cached, GradeDetails.decode(cached.payload),
-                            historical(grade.semesterId, now), now)) record.refresh()
+                    if (cached == null || !GradeDetails.fresh(cached, now)) record.refresh()
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
@@ -583,9 +615,8 @@ class GradeQueryActivity : BaseActivity() {
         val dialog = GradeDetailDialog.show(this, grade)
         dialog.bind()
         dialog.actions(share = {
-            shareCard(listOf(grade.courseName, grade.score.ifBlank { grade.percentageScore },
-                listOf(adapter.labels[grade.semesterId].orEmpty(), grade.examNature,
-                    if (GradeStats.isVoided(grade)) "作废" else "").filter(String::isNotBlank).joinToString(" · ")))
+            if (hidden) toast("请先显示成绩")
+            else shareCard(GradeShare.row(grade, adapter.labels).lines())
         }, course = {
             courseTimes(grade.semesterId, grade.courseName)
         }, impact = {
@@ -629,12 +660,11 @@ class GradeQueryActivity : BaseActivity() {
                         }
                     }
                     val now = System.currentTimeMillis()
-                    val historical = historical(grade.semesterId, now)
                     fun stamp(time: Long) = android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", time).toString()
                     if (detail != null && record.sameAccount()) {
                         dialog.bind(detail)
                         lastSync = (if (detail.hasBreakdown() || detail.rows.isNotEmpty()) "已缓存 · " else "暂无分项 · ") + stamp(cached.fetchedAt)
-                        if (!force && GradeDetails.fresh(cached, detail, historical, now)) {
+                        if (!force && GradeDetails.fresh(cached, now)) {
                             dialog.status(lastSync) { load(true) }
                             return@launch
                         }
