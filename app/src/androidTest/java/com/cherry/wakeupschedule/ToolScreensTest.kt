@@ -38,21 +38,31 @@ class ToolScreensTest {
         }
     }
 
-    @Test fun reminderMovesAndCancels() {
+    @Test fun globalReminderSurvivesScheduleChanges() = kotlinx.coroutines.runBlocking {
         val c = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val exam = ExamScheduleEntity(semesterId = 92, courseName = "测试考试", examTime = "2036-01-08(08:00-10:00)")
         val changed = exam.copy(examTime = "2036-01-09(08:00-10:00)", classroom = "新教室")
         val id = ExamEvents.key(exam)
+        val prefs = c.getSharedPreferences("exam_alerts", android.content.Context.MODE_PRIVATE)
+        val previous = prefs.all["all_offset"] as? Int
         try {
-            assertTrue(ExamAlarms.schedule(c, exam, 120))
+            prefs.edit().remove("all_offset").apply()
+            assertTrue(ExamAlarms.minutes(c) == 1440)
+            ExamAlarms.configure(c, 120)
             ExamAlarms.reconcile(c, listOf(exam), listOf(changed))
-            assertTrue(ExamAlarms.minutes(c, id) == 120)
+            assertTrue(ExamAlarms.minutes(c) == 120)
             assertTrue(ExamAlarms.changes(c).getString(id, "")!!.contains("新教室"))
             ExamAlarms.reconcile(c, listOf(changed), emptyList())
-            assertTrue(ExamAlarms.minutes(c, id) == -2)
-            assertTrue(!ExamAlarms.schedule(c, exam.copy(examTime = "2036-01-08"), 10))
+            assertTrue(ExamAlarms.minutes(c) == 120)
+            assertTrue(!ExamAlarms.changes(c).contains(id))
+            ExamAlarms.configure(c, -2)
+            assertTrue(ExamAlarms.minutes(c) == -2)
         } finally {
-            ExamAlarms.cancel(c, id)
+            if (previous != null) ExamAlarms.configure(c, previous)
+            else {
+                prefs.edit().remove("all_offset").apply()
+                ExamAlarms.refresh(c)
+            }
         }
     }
 

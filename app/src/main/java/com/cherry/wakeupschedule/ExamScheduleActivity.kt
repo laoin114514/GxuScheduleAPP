@@ -249,7 +249,11 @@ class ExamScheduleActivity : BaseActivity() {
     private val requestNotifications = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) reminder?.invoke() else toast("未授权通知，未开启提醒")
+        if (!granted) toast("未授权通知，无法收到考试提醒")
+        else if (reminder != null) reminder?.invoke()
+        else lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            ExamAlarms.refresh(applicationContext)
+        }
         reminder = null
     }
 
@@ -280,20 +284,22 @@ class ExamScheduleActivity : BaseActivity() {
         exportFile.launch("考试安排.ics")
     }
 
-    private fun reminders(exam: ExamScheduleEntity) {
-        val key = ExamEvents.key(exam)
-        if (semesterExams.count { ExamEvents.key(it) == key } != 1) {
-            toast("有重复场次，无法确定提醒对象")
-            return
+    private fun setReminder(offset: Int) {
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            ExamAlarms.configure(applicationContext, offset)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                invalidateOptionsMenu()
+                toast(if (offset == -2) "考试提醒已关闭" else "已开启全部考试提醒，重叠时只显示最近一场")
+            }
         }
+    }
+
+    private fun reminders() {
         fun enable(offset: Int) {
             val task: () -> Unit = {
                 if (!getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
                     toast("请先允许应用通知")
-                } else if (currentSemester()?.id == exam.semesterId && semesterExams.contains(exam) &&
-                    ExamAlarms.schedule(this, exam, offset)) {
-                    toast("已设置提醒，系统省电限制可能造成延迟")
-                } else toast("提醒时间已过或安排有变化，请重新选择")
+                } else setReminder(offset)
             }
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -301,10 +307,9 @@ class ExamScheduleActivity : BaseActivity() {
                 requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             } else task()
         }
-        val labels = listOf("提前 7 天", "提前 3 天", "提前 1 天", "当天早上 7 点", "提前 2 小时", "自定义分钟", "取消提醒")
+        val labels = listOf("提前 7 天", "提前 3 天", "提前 1 天", "当天早上 7 点", "提前 2 小时", "自定义分钟")
         StyledDialog.Builder(this).title("选择提醒时间").items(labels) { i ->
             when (i) {
-                6 -> { ExamAlarms.cancel(this, key); toast("已取消考试提醒") }
                 5 -> {
                     val field = android.widget.EditText(this).apply {
                         inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -322,14 +327,13 @@ class ExamScheduleActivity : BaseActivity() {
     }
 
     private fun eventTools(exam: ExamScheduleEntity) {
-        StyledDialog.Builder(this).title(exam.courseName).items(listOf("设置或取消提醒", "添加到系统日历", "导出本场 ICS", "查看课表")) { i ->
+        StyledDialog.Builder(this).title(exam.courseName).items(listOf("添加到系统日历", "导出本场 ICS", "查看课表")) { i ->
             val start = ExamScheduleStats.startAt(exam.examTime)
             val end = ExamScheduleStats.endAt(exam.examTime)
-            if (i == 3) courseTimes(exam.semesterId, exam.courseName, exam.courseCode)
-            else if (start == null || end == null) toast("时间待定，暂不能设置提醒或加入日历")
+            if (i == 2) courseTimes(exam.semesterId, exam.courseName, exam.courseCode)
+            else if (start == null || end == null) toast("时间待定，暂不能加入日历")
             else when (i) {
-                0 -> reminders(exam)
-                1 -> {
+                0 -> {
                     val intent = android.content.Intent(android.content.Intent.ACTION_INSERT)
                         .setData(android.provider.CalendarContract.Events.CONTENT_URI)
                         .putExtra(android.provider.CalendarContract.Events.TITLE, exam.courseName)
@@ -338,12 +342,30 @@ class ExamScheduleActivity : BaseActivity() {
                         .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, end)
                     runCatching { startActivity(intent) }.onFailure { toast("未找到日历应用，可使用 ICS 导出") }
                 }
-                2 -> export(listOf(exam))
+                1 -> export(listOf(exam))
             }
         }.show()
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        val offset = ExamAlarms.minutes(this)
+        menu.add("全部考试提醒").apply {
+            isCheckable = true
+            isChecked = offset != -2
+            setOnMenuItemClickListener {
+                if (isChecked) setReminder(-2) else reminders()
+                true
+            }
+        }
+        if (offset != -2) {
+            val label = when {
+                offset == -1 -> "当天早上 7 点"
+                offset % 1440 == 0 -> "提前 ${offset / 1440} 天"
+                offset % 60 == 0 -> "提前 ${offset / 60} 小时"
+                else -> "提前 $offset 分钟"
+            }
+            menu.add("提醒时间 · $label").setOnMenuItemClickListener { reminders(); true }
+        }
         menu.add("考试月历").setOnMenuItemClickListener {
             val days = semesterExams.groupBy { ExamScheduleStats.dateOf(it.examTime) }.filterKeys { it != null }
             if (days.isEmpty()) toast("暂无已确定日期的考试") else {
@@ -392,19 +414,13 @@ class ExamScheduleActivity : BaseActivity() {
         } else null
         val eventId = ExamEvents.key(exam)
         val change = ExamAlarms.changes(this).getString(eventId, null)
-        val notice = ExamAlarms.minutes(this, eventId)
         val conflicts = semesterExams.filter { it.id != exam.id }.mapNotNull { other ->
             ExamEvents.conflict(exam, other)?.let { "$it · ${other.courseName}" }
         }
         val details = DialogDetails(this).apply {
-            heading(ExamScheduleStats.countdown(exam, System.currentTimeMillis()))
-            row("时间", exam.examTime.ifBlank { "待定" })
-            row("考场", ExamScheduleStats.locationLabel(exam))
-            section("提醒与变动", "提醒" to when (notice) {
-                -2 -> null
-                -1 -> "当天 7 点"
-                else -> "提前 $notice 分钟"
-            }, "变动" to change, "冲突" to conflicts.joinToString("\n"), "个人备注" to note)
+            val accent = adapter.accent(exam)
+            examSummary(exam, accent)
+            section("变动与备注", "变动" to change, "冲突" to conflicts.joinToString("\n"), "个人备注" to note)
             section("考试信息", "考试" to exam.examName, "教学周" to week?.let { "第 $it 周" },
                 "时长" to if (start != null && end != null) "${(end - start) / 60000} 分钟" else null,
                 "考核方式" to exam.assessmentMethod)
@@ -437,12 +453,25 @@ class ExamScheduleActivity : BaseActivity() {
         val version = ++renderVersion
         val term = examDataManager.selectedSemesterId
         val data = examDataManager.loadExams()
+        val courses = com.cherry.wakeupschedule.model.AppDatabase.getInstance(this).courseDao().getCoursesBySemesterId(term)
         if (version != renderVersion || term != examDataManager.selectedSemesterId) return
+        adapter.courseColors = courses.groupBy { it.name }
+            .mapValues { (_, entries) -> entries.map { it.color }.distinct().singleOrNull() ?: 0 }
         semesterExams = data
+        if (ExamAlarms.minutes(this) != -2 && android.os.Build.VERSION.SDK_INT >= 33 &&
+            data.any { (ExamScheduleStats.endAt(it.examTime) ?: 0L) > now } &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            val prompts = getSharedPreferences("exam_prompts", MODE_PRIVATE)
+            if (!prompts.getBoolean("asked", false)) {
+                prompts.edit().putBoolean("asked", true).apply()
+                requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         val focus = ExamScheduleStats.focus(data, now)
         findViewById<TextView>(R.id.exam_focus).apply {
             text = when {
-                focus != null -> "${ExamScheduleStats.countdown(focus, now)}\n${focus.courseName} · ${ExamScheduleStats.locationLabel(focus)}"
+                focus != null -> "${ExamScheduleStats.countdown(focus, now)}\n${focus.courseName} · ${ExamScheduleStats.locationLabel(focus)}\n${ExamScheduleStats.timeLabel(focus.examTime)}"
                 data.isEmpty() -> "考试安排"
                 data.any { ExamScheduleStats.startAt(it.examTime) == null } -> "有考试时间待定"
                 else -> "本学期考试已结束"

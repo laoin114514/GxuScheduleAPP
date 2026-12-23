@@ -1,6 +1,8 @@
 package com.cherry.wakeupschedule.ui.component
 
 import android.content.Context
+import com.cherry.wakeupschedule.model.ExamScheduleEntity
+import com.cherry.wakeupschedule.ui.screen.exam.ExamScheduleStats
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -19,6 +21,32 @@ internal class DialogDetails(context: Context, attrs: android.util.AttributeSet?
     init {
         orientation = VERTICAL
         if (attrs == null) setPadding(dp(6), 0, dp(6), 0)
+    }
+
+    fun examSummary(exam: ExamScheduleEntity, accent: Int) {
+        val inset = (14 * resources.displayMetrics.density).toInt()
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(inset, inset, inset, inset)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = inset.toFloat()
+                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 36))
+            }
+            for ((label, value) in listOf("考试时间" to ExamScheduleStats.timeLabel(exam.examTime, includeYear = true),
+                "考试地点" to ExamScheduleStats.locationLabel(exam))) {
+                addView(TextView(context).apply {
+                    text = label
+                    if (childCount > 0) setPadding(0, inset, 0, 0)
+                })
+                addView(TextView(context).apply {
+                    text = value
+                    textSize = 20f
+                    setTextColor(context.themeColor(com.google.android.material.R.attr.colorOnSurface))
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                })
+            }
+        })
+        heading(ExamScheduleStats.countdown(exam, System.currentTimeMillis()))
     }
 
     fun section(title: String, vararg fields: Pair<String, String?>) {

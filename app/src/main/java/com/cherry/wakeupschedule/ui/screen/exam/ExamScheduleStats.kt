@@ -47,6 +47,13 @@ object ExamScheduleStats {
     fun dayLabel(date: LocalDate): String =
         "${date.monthValue}月${date.dayOfMonth}日 周${"一二三四五六日"[date.dayOfWeek.value - 1]}"
 
+    fun timeLabel(raw: String, includeYear: Boolean = false): String {
+        val day = dateOf(raw) ?: return raw.ifBlank { "时间待定" }
+        val prefix = if (includeYear) "${day.year}年" else ""
+        val range = parse(raw)?.let { "${it.start}–${it.end}" } ?: "具体时间待定"
+        return "$prefix${dayLabel(day)}  $range"
+    }
+
     fun countdown(exam: ExamScheduleEntity, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val window = windowOf(exam.examTime, now, zone)
         val start = window.start ?: return if (dateOf(exam.examTime) == null) "时间待定" else "具体时间待定"

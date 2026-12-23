@@ -17,6 +17,13 @@ import com.gxu.jwxt.model.Term
  */
 object ExamScheduleImportService {
 
+    fun syncEnabled(context: Context) =
+        context.getSharedPreferences("exam_sync", Context.MODE_PRIVATE).getBoolean("enabled", true)
+
+    fun setSyncEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("exam_sync", Context.MODE_PRIVATE).edit().putBoolean("enabled", enabled).apply()
+    }
+
     private const val TAG = "ExamScheduleImportService"
 
     /** 单次最多取 500 条（教务单学期考试远少于此） */

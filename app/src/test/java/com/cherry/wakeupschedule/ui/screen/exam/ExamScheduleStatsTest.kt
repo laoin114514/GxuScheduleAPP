@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.cherry.wakeupschedule.service.nextReminder
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -34,6 +35,34 @@ class ExamScheduleStatsTest {
         classroom = classroom,
         locations = locations
     )
+
+    @Test
+    fun readableExamTime() {
+        assertEquals("7月16日 周四  08:00–10:00", ExamScheduleStats.timeLabel("2026-7-16（8：00-10：00）"))
+        assertEquals("2026年7月16日 周四  具体时间待定", ExamScheduleStats.timeLabel("2026-07-16", true))
+    }
+
+    @Test
+    fun overlappingReminderWindowsSwitchAtEnd() {
+        val first = exam("第一场")
+        val second = exam("第二场", "2026-07-17(08:00-10:00)")
+        val entries = listOf(second, exam(time = "待定"), first, first)
+        val end = ExamScheduleStats.endAt(first.examTime)!!
+        val active = nextReminder(entries, 4320, end - 1)!!
+        assertEquals(first, active.exam)
+        assertEquals(active.start - 4320 * 60000L, active.trigger)
+        assertEquals(second, nextReminder(entries, 4320, end)?.exam)
+        assertNull(nextReminder(entries, 4320, ExamScheduleStats.endAt(second.examTime)!!))
+    }
+
+    @Test
+    fun morningReminderNeverStartsAfterExam() {
+        val early = exam(time = "2026-07-16(06:30-08:00)")
+        val plan = nextReminder(listOf(early), -1, 0)!!
+        assertEquals(plan.start, plan.trigger)
+        val normal = nextReminder(listOf(exam()), -1, 0)!!
+        assertEquals(normal.start - 8 * 3600000L, normal.trigger)
+    }
 
     // ── 时间解析 ──────────────────────────────────────────
 

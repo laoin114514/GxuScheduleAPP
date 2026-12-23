@@ -223,6 +223,13 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/sync_exams"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="是否同步考试" />
+
                 <LinearLayout
                     android:id="@+id/row_appearance_header"
                     android:layout_width="match_parent"

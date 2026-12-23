@@ -2,6 +2,8 @@ package com.cherry.wakeupschedule.ui.screen.schedule
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import com.cherry.wakeupschedule.model.ExamScheduleEntity
+import com.cherry.wakeupschedule.ui.component.DialogDetails
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -65,7 +67,8 @@ object SchedulePageDetailDialog {
         courses: List<Course>,
         courseColors: IntArray,
         source: Source,
-        displayWeek: Int = 0
+        displayWeek: Int = 0,
+        exam: ExamScheduleEntity? = null
     ) {
         if (courses.isEmpty()) return
         // 防止连点打开多个详情弹窗（旧弹窗可能已随 Activity 销毁，安全关闭）
@@ -74,7 +77,15 @@ object SchedulePageDetailDialog {
         currentDialog = dialog
         // 登记为提示宿主：本弹层显示期间的 AppToast 渲染在弹层窗口之上，不被遮罩压住
         AppToast.registerDialogHost(dialog)
-        dialog.setOnDismissListener { currentDialog = null }
+        val lifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_DESTROY && dialog.isShowing) dialog.dismiss()
+        }
+        lifecycle?.addObserver(observer)
+        dialog.setOnDismissListener {
+            lifecycle?.removeObserver(observer)
+            if (currentDialog === dialog) currentDialog = null
+        }
         val inflater = LayoutInflater.from(context)
         val sheetView = inflater.inflate(R.layout.dialog_course_detail, null)
         val density = context.resources.displayMetrics.density
@@ -130,38 +141,50 @@ object SchedulePageDetailDialog {
         val isOverview = source == Source.OVERVIEW
 
         sheetView.findViewById<TextView>(R.id.tv_detail_name)?.text = primary.name
-        sheetView.findViewById<TextView>(R.id.tv_detail_teacher)?.text =
-            joinDistinct(courses) { it.teacher }.ifBlank { "未知" }
-        sheetView.findViewById<TextView>(R.id.tv_detail_classroom)?.text =
-            joinDistinct(courses) { it.classroom }.ifBlank { "未知" }
-        val weekBitmap = courses.fold(0L) { acc, c -> acc or c.weekBitmap }
-        sheetView.findViewById<TextView>(R.id.tv_detail_week).text = formatWeekRanges(weekBitmap)
-        sheetView.findViewById<CourseWeeksView>(R.id.course_weeks_strip).bind(
-            weekBitmap, SettingsManager(context).getTotalWeeks(), courseColor
-        )
-        sheetView.findViewById<TextView>(R.id.tv_detail_credit)?.text =
-            courses.firstOrNull { it.credits.isNotBlank() }?.credits?.trim().orEmpty().ifBlank { "未设置" }
-        bindMeetingTimes(sheetView, courses, weekBitmap, isOverview)
-
-        // 类型标签与「课程信息」卡是总课表详情新增的内容，周课表保持原始版式
-        if (isOverview) {
-            bindTypeBadge(sheetView, courses.any { it.isPractice }, density)
-            bindExtraInfo(sheetView, courses, density)
+        if (exam != null) {
+            val body = sheetView.findViewById<NestedScrollView>(R.id.scroll_detail).getChildAt(0) as LinearLayout
+            // 保留课程色头像、标题和类别，替换下方的上课信息。
+            body.removeViews(1, body.childCount - 1)
+            body.addView(DialogDetails(context).apply {
+                examSummary(exam, courseColor)
+                section("考试信息", "场次" to exam.examName, "教学周" to "第 $displayWeek 周",
+                    "考核方式" to exam.assessmentMethod, "教师" to exam.teacher,
+                    "课程代码" to exam.courseCode, "教学班" to exam.teachingClassName)
+            })
         } else {
-            sheetView.findViewById<TextView>(R.id.tv_detail_type)?.visibility = View.GONE
-            (sheetView.findViewById<View>(R.id.ll_detail_extra)?.parent as? View)?.visibility =
-                View.GONE
+            sheetView.findViewById<TextView>(R.id.tv_detail_teacher)?.text =
+                joinDistinct(courses) { it.teacher }.ifBlank { "未知" }
+            sheetView.findViewById<TextView>(R.id.tv_detail_classroom)?.text =
+                joinDistinct(courses) { it.classroom }.ifBlank { "未知" }
+            val weekBitmap = courses.fold(0L) { acc, c -> acc or c.weekBitmap }
+            sheetView.findViewById<TextView>(R.id.tv_detail_week).text = formatWeekRanges(weekBitmap)
+            sheetView.findViewById<CourseWeeksView>(R.id.course_weeks_strip).bind(
+                weekBitmap, SettingsManager(context).getTotalWeeks(), courseColor
+            )
+            sheetView.findViewById<TextView>(R.id.tv_detail_credit)?.text =
+                courses.firstOrNull { it.credits.isNotBlank() }?.credits?.trim().orEmpty().ifBlank { "未设置" }
+            bindMeetingTimes(sheetView, courses, weekBitmap, isOverview)
+
+            // 类型标签与「课程信息」卡是总课表详情新增的内容，周课表保持原始版式
+            if (isOverview) {
+                bindTypeBadge(sheetView, courses.any { it.isPractice }, density)
+                bindExtraInfo(sheetView, courses, density)
+            } else {
+                sheetView.findViewById<TextView>(R.id.tv_detail_type)?.visibility = View.GONE
+                (sheetView.findViewById<View>(R.id.ll_detail_extra)?.parent as? View)?.visibility =
+                    View.GONE
+            }
+
+            // 「调课原因」行只有周课表详情展示，且仅当本次打开的这一周确实被调课时出现
+            bindAdjustReason(sheetView, courses, displayWeek, isOverview)
+
+            // 「调课」标签与来源无关：两种详情都展示。
+            // 总课表详情的「课程信息」卡另有「调课周次」行精确说明具体哪几周被调课，
+            // 避免把课程级标签误读成「整个学期的课都是调课来的」。
+            bindAdjustBadge(sheetView, courses.any { it.isAdjusted })
+
+            setupQqGroupJump(sheetView, courses.firstOrNull { it.qqGroup.isNotBlank() } ?: primary)
         }
-
-        // 「调课原因」行只有周课表详情展示，且仅当本次打开的这一周确实被调课时出现
-        bindAdjustReason(sheetView, courses, displayWeek, isOverview)
-
-        // 「调课」标签与来源无关：两种详情都展示。
-        // 总课表详情的「课程信息」卡另有「调课周次」行精确说明具体哪几周被调课，
-        // 避免把课程级标签误读成「整个学期的课都是调课来的」。
-        bindAdjustBadge(sheetView, courses.any { it.isAdjusted })
-
-        setupQqGroupJump(sheetView, courses.firstOrNull { it.qqGroup.isNotBlank() } ?: primary)
 
         dialog.setContentView(sheetView)
         // B3：遮罩用系统 dim 层逐帧渐变（窗口配置见 SheetWindow），内容层不再叠自绘遮罩

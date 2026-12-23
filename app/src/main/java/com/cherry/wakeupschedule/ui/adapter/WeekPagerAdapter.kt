@@ -1,6 +1,9 @@
 package com.cherry.wakeupschedule.ui.adapter
 
 import android.content.Context
+import com.cherry.wakeupschedule.model.ExamScheduleEntity
+import com.cherry.wakeupschedule.ui.screen.exam.ExamScheduleStats
+import com.cherry.wakeupschedule.ui.screen.schedule.placeExam
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
@@ -207,6 +210,15 @@ class WeekPagerAdapter(
         notifyDataSetChanged()
     }
 
+    private var exams = emptyList<ExamScheduleEntity>()
+
+    fun updateExams(entries: List<ExamScheduleEntity>) {
+        val ordered = entries.sortedBy { ExamScheduleStats.startAt(it.examTime) ?: Long.MAX_VALUE }
+        if (ordered == exams) return
+        exams = ordered
+        notifyDataSetChanged()
+    }
+
     override fun getItemCount(): Int = totalWeeks
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): WeekViewHolder {
@@ -217,7 +229,7 @@ class WeekPagerAdapter(
         val week = position + 1
         holder.bind(week, weekCourseGroups(week), cellHeightDp, semesterStartDate, currentWeek,
             showClassroom, showTeacher, borderColor, borderFollowCourse, bottomBlankEnabled,
-            highlightToday, if (allCourses.isEmpty()) onImport else null)
+            highlightToday, if (allCourses.isEmpty()) onImport else null, exams, allCourses)
         if (entrancePosition == position) {
             entrancePosition = null
             holder.playCourseEntrance()
@@ -239,7 +251,7 @@ class WeekPagerAdapter(
             showClassroom, showTeacher, borderColor, borderFollowCourse,
             // 底部留白只服务于屏幕滚动，导出图里不要
             bottomBlankEnabled = false,
-            highlightToday = highlightToday
+            highlightToday = highlightToday, exams = exams, courses = allCourses
         )
         val density = context.resources.displayMetrics.density
         holder.prepareForExport(
@@ -267,7 +279,7 @@ class WeekPagerAdapter(
         position: Int,
         payloads: MutableList<Any>
     ) {
-        if (payloads.contains(PAYLOAD_WEEK_CONTEXT)) {
+        if (exams.isEmpty() && payloads.contains(PAYLOAD_WEEK_CONTEXT)) {
             holder.bindDateHeader(position + 1, semesterStartDate, currentWeek)
             // 周上下文变化可能改变「今天在哪列/是否本周」，列淡底跟着日期栏一起轻量刷新
             holder.bindTodayColumn(highlightToday, 0f)
@@ -286,6 +298,7 @@ class WeekPagerAdapter(
         private val courseContainer: FrameLayout
         private var emptyView: View? = null
         private val bottomSpacer: View
+        private var monday: java.time.LocalDate? = null
 
         // ── 日期栏 ──
         private val dateViews: Array<TextView>
@@ -352,6 +365,7 @@ class WeekPagerAdapter(
         fun bindDateHeader(week: Int, semesterStartDate: Long, currentWeek: Int) {
             todayColumnIndex = -1
             val weekdays = "一二三四五六日"
+            monday = null
             if (semesterStartDate == 0L) {
                 yearView.text = "节次"
                 dateViews.forEachIndexed { index, tv ->
@@ -366,6 +380,8 @@ class WeekPagerAdapter(
             headerCal.timeInMillis = semesterStartDate
             headerCal.add(Calendar.WEEK_OF_YEAR, week - 1)
             headerCal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            monday = java.time.LocalDate.of(headerCal.get(Calendar.YEAR), headerCal.get(Calendar.MONTH) + 1,
+                headerCal.get(Calendar.DAY_OF_MONTH))
             yearView.text = headerCal.get(Calendar.YEAR).toString() + "\n" +
                     (headerCal.get(Calendar.MONTH) + 1) + "月"
 
@@ -464,7 +480,9 @@ class WeekPagerAdapter(
             borderFollowCourse: Boolean,
             bottomBlankEnabled: Boolean,
             highlightToday: Boolean,
-            onImport: (() -> Unit)? = null
+            onImport: (() -> Unit)? = null,
+            exams: List<ExamScheduleEntity> = emptyList(),
+            courses: List<Course> = emptyList()
         ) {
             // 复用页时先复位上一轮的翻页景深（缩放/透明度/日期栏视差），避免继承残留状态
             resetPageDepthTransform(itemView)
@@ -475,9 +493,16 @@ class WeekPagerAdapter(
             courseCards.clear()
 
             val ctx = itemView.context
+            val timeTable = TimeTableManager.getInstance(ctx)
+            val maxNodes = timeTable.getMaxNodes()
+            val weekExams = monday?.let { first ->
+                val slots = timeTable.getTimeSlots().filter { it.node in 1..maxNodes }
+                exams.mapNotNull { placeExam(it, first, week, courses, slots) }
+            }.orEmpty()
+            val hasBlocks = groups.isNotEmpty() || weekExams.isNotEmpty()
             // 空状态用可视区域居中，避免节次轴把绑定入口挤到屏幕之外。
-            scrollView.isVisible = groups.isNotEmpty()
-            if (groups.isEmpty()) {
+            scrollView.isVisible = hasBlocks
+            if (!hasBlocks) {
                 courseContainer.removeAllViews()
                 // 只在遇到空周时创建插画和导入按钮，翻到有课的周无需加载。
                 val root = itemView as ViewGroup
@@ -506,8 +531,6 @@ class WeekPagerAdapter(
                 return
             }
             emptyView?.isVisible = false
-            val timeTable = TimeTableManager.getInstance(ctx)
-            val maxNodes = timeTable.getMaxNodes()
             val density = ctx.resources.displayMetrics.density
             // 按 dp × 当前密度换算：与「字体大小」档位（改写 densityDpi）保持一致，格子与文字同步缩放
             val cellHeight = (cellHeightDp * density).roundToInt()
@@ -555,7 +578,16 @@ class WeekPagerAdapter(
             val colors = courseColors
             val palette = ThemeManager.currentPalette(ctx)
 
-            for (sorted in groups) {
+            // 考试后绘制，覆盖的课程和其他考试仍可从 +N 打开。
+            val blocks = groups + weekExams.map { listOf(it.cell) }
+            for ((index, group) in blocks.withIndex()) {
+                val entry = weekExams.getOrNull(index - groups.size)
+                val exam = entry?.exam
+                val sorted = if (entry == null) group else group + blocks.filter { other ->
+                    val cell = other.first()
+                    cell !== entry.cell && cell.dayOfWeek == entry.cell.dayOfWeek &&
+                        cell.startTime <= entry.cell.endTime && cell.endTime >= entry.cell.startTime
+                }.flatten()
                 // 组内已按优先级排序：第 0 个就是主课程（决定颜色/位置）
                 val primary = sorted[0]
 
@@ -593,8 +625,13 @@ class WeekPagerAdapter(
                         v.translationY = 0f
                         // 点击确认：卡片轻微脉冲（B3 弹层是自底部滑入的 bottom sheet，不做 pivot 缩放）
                         Motion.pulse(this, scale = 1.04f, duration = Motion.FAST)
-                        if (sorted.size > 1) {
-                            showOverlapPicker(ctx, sorted, colors, week)
+                        if (exam != null) {
+                            SchedulePageDetailDialog.show(ctx, listOf(primary), colors,
+                                SchedulePageDetailDialog.Source.WEEK, week, exam)
+                        } else if (sorted.size > 1) {
+                            showOverlapPicker(ctx, sorted, colors, week) { cell ->
+                                weekExams.firstOrNull { it.cell === cell }?.exam
+                            }
                         } else {
                             SchedulePageDetailDialog.show(
                                 ctx, listOf(primary), colors,
@@ -612,14 +649,15 @@ class WeekPagerAdapter(
                 val label = buildSpannedString {
                     bold { append(primary.name) }
                     inSpans(RelativeSizeSpan(0.92f)) {
-                        if (showClassroom && primary.classroom.isNotBlank()) append('\n').append(primary.classroom)
-                        if (showTeacher && primary.teacher.isNotBlank()) append('\n').append(primary.teacher)
+                        if (entry != null) append('\n').append(entry.start)
+                        if ((entry != null || showClassroom) && primary.classroom.isNotBlank()) append('\n').append(primary.classroom)
+                        if (entry == null && showTeacher && primary.teacher.isNotBlank()) append('\n').append(primary.teacher)
                     }
                 }
 
                 // 调课是按「具体周次」命中的：只有本周这次课被调课才标角标。
                 // v1 用的是课程级 isAdjusted，导致某周有调课整学期都显示；v2 改为按当前绑定周判断
-                val adjustedThisWeek = primary.isAdjustedInWeek(week)
+                val tagged = exam != null || primary.isAdjustedInWeek(week)
 
                 val tv = TextView(ctx).apply {
                     text = label
@@ -632,8 +670,8 @@ class WeekPagerAdapter(
                     // 本周调课：顶部让出角标高度，课程名（及教室/教师行）从角标下方开始，避免被压住。
                     // 卡片足够高时底部补同样 14dp，让文字块仍以卡片中心居中、与同排普通卡基线齐平；
                     // 矮卡片（主要是单节卡）优先保证不压字，底部保持 2dp（补齐会把仅有的文字空间挤没）。
-                    val padTopDp = if (adjustedThisWeek) ADJUST_TAG_TEXT_TOP_DP else 2
-                    val padBottomDp = if (adjustedThisWeek &&
+                    val padTopDp = if (tagged) ADJUST_TAG_TEXT_TOP_DP else 2
+                    val padBottomDp = if (tagged &&
                         cardH >= ADJUST_TAG_CENTER_MIN_CARD_HEIGHT_DP * density
                     ) ADJUST_TAG_TEXT_TOP_DP else 2
                     setPadding(
@@ -651,8 +689,10 @@ class WeekPagerAdapter(
                 // 「调课」角标：仅当本周这次课命中教务调课记录时标在右上角。
                 // 判断粒度是「课程 × 周次」（同一门课其他周仍正常显示），与右下角 +N 重叠角标错开位置；
                 // 点击事件不单独处理，交给卡片本身（点角标等同点卡片并弹出课程详情）
-                if (adjustedThisWeek) {
-                    card.addView(buildAdjustTag(ctx, density))
+                if (tagged) {
+                    card.addView(buildAdjustTag(ctx, density).apply {
+                        if (exam != null) text = "考试"
+                    })
                 }
 
                 // 角标：组内多于1门课时显示 +N
@@ -667,7 +707,9 @@ class WeekPagerAdapter(
                             setMargins(0, 0, (4 * density).toInt(), (4 * density).toInt())
                         }
                         setOnClickListener {
-                            showOverlapPicker(ctx, sorted, colors, week)
+                            showOverlapPicker(ctx, sorted, colors, week) { cell ->
+                                weekExams.firstOrNull { it.cell === cell }?.exam
+                            }
                         }
                     }
                     card.addView(badge)
@@ -817,9 +859,11 @@ class WeekPagerAdapter(
             ctx: Context,
             courses: List<Course>,
             colors: IntArray,
-            week: Int
+            week: Int,
+            examFor: (Course) -> ExamScheduleEntity?
         ) {
             val items = courses.mapIndexed { _, c ->
+                examFor(c)?.let { return@mapIndexed "考试 · ${c.name}\n${ExamScheduleStats.timeLabel(it.examTime)} · ${c.classroom}" }
                 val priority = when {
                     courseSortKey(c) in 1..199 -> "实体课"
                     else -> "网课"
@@ -830,11 +874,11 @@ class WeekPagerAdapter(
             // 防止连点打开多个重叠课程弹窗：先关闭已存在的
             overlapPickerDialog?.dismiss()
             val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
-                .setTitle("重叠课程 (${courses.size}门)")
+                .setTitle("重叠安排 (${courses.size} 项)")
                 .setItems(items.toTypedArray()) { _, which ->
                     SchedulePageDetailDialog.show(
                         ctx, listOf(courses[which]), colors,
-                        SchedulePageDetailDialog.Source.WEEK, displayWeek = week
+                        SchedulePageDetailDialog.Source.WEEK, displayWeek = week, exam = examFor(courses[which])
                     )
                 }
                 .setNegativeButton("取消", null)

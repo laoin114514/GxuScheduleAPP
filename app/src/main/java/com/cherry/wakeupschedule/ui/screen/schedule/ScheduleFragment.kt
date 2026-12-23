@@ -38,6 +38,9 @@ import com.cherry.wakeupschedule.BindJwxtActivity
 import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.model.Course
 import com.cherry.wakeupschedule.service.CourseDataManager
+import com.cherry.wakeupschedule.service.ExamScheduleImportService
+import com.cherry.wakeupschedule.model.ExamScheduleEntity
+import com.cherry.wakeupschedule.model.AppDatabase
 import com.cherry.wakeupschedule.service.JwxtAuthManager
 import com.cherry.wakeupschedule.service.JwxtImportService
 import com.cherry.wakeupschedule.service.SemesterManager
@@ -493,6 +496,7 @@ class ScheduleFragment : Fragment() {
 
         // 在首次绘制前定位，避免标题先出现，课表区下一帧才填满。
         viewPager.adapter = adapter
+        displayExams()
         setCurrentPageInstant(displayWk - 1)
 
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
@@ -573,7 +577,20 @@ class ScheduleFragment : Fragment() {
         }
     }
 
+    private var cachedExams = emptyList<ExamScheduleEntity>()
+
+    private fun displayExams() {
+        if (!::adapter.isInitialized) return
+        val term = SemesterManager.getCurrent()?.id
+        adapter.updateExams(if (ExamScheduleImportService.syncEnabled(requireContext()))
+            cachedExams.filter { it.semesterId == term } else emptyList())
+    }
+
     private fun setupObservers() {
+        AppDatabase.getInstance(requireContext()).examScheduleDao().observeExams().observe(viewLifecycleOwner) {
+            cachedExams = it
+            displayExams()
+        }
         val viewModel = ViewModelProvider(requireActivity())[CourseViewModel::class.java]
         viewModel.courses.observe(viewLifecycleOwner) { _ ->
             applyScheduleCourses(CourseDataManager.getInstance(requireContext()).getAllCourses())
@@ -596,6 +613,7 @@ class ScheduleFragment : Fragment() {
     private fun applyScheduleCourses(courses: List<Course>) {
         allCourses = courses
         if (::adapter.isInitialized) adapter.updateData(courses)
+        displayExams()
         if (lastEntranceCourses !== courses) {
             lastEntranceCourses = courses
             // loading 遮罩期间的入场会被挡住，等成功卡片收起后再播（见 showLoadSuccess）
@@ -946,6 +964,13 @@ class ScheduleFragment : Fragment() {
         }
         val inflater = LayoutInflater.from(ctx)
         val sheetView = inflater.inflate(R.layout.bottom_sheet_schedule_menu, null)
+        sheetView.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.sync_exams).apply {
+            isChecked = ExamScheduleImportService.syncEnabled(ctx)
+            setOnCheckedChangeListener { _, enabled ->
+                ExamScheduleImportService.setSyncEnabled(ctx, enabled)
+                displayExams()
+            }
+        }
         val density = ctx.resources.displayMetrics.density
         // B8：菜单自底部滑入 + 遮罩 alpha 渐入的收尾是"下拉 + 遮罩淡出"，由下方统一实现。
         // 这里先声明（关闭按钮 / 点遮罩 / 返回键 / 点当前学期都要复用），弹窗 show 前完成赋值。

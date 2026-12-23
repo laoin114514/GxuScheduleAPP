@@ -18,14 +18,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-        <!-- 进行中左侧主色竖条（6dp 视觉宽度，DP 单位下屏幕较窄取 3dp） -->
+        <!-- 课程色条 -->
         <View
             android:id="@+id/v_status_bar"
-            android:layout_width="3dp"
+            android:layout_width="5dp"
             android:layout_height="match_parent"
             android:layout_gravity="start"
             android:background="?attr/colorPrimary"
-            android:visibility="gone" />
+            android:visibility="visible" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -73,10 +73,10 @@
                     android:gravity="center_vertical">
 
                     <ImageView
-                        android:layout_width="14dp"
-                        android:layout_height="14dp"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
                         android:src="@drawable/ic_time"
-                        app:tint="?attr/colorOnSurfaceVariant"
+                        app:tint="?attr/colorPrimary"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -85,10 +85,9 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
-                        android:maxLines="3"
-                        android:ellipsize="end"
-                        android:textSize="@dimen/text_body_small"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
+                        android:textStyle="bold"
+                        android:textSize="17sp"
+                        android:textColor="?attr/colorOnSurface" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -99,10 +98,10 @@
                     android:gravity="center_vertical">
 
                     <ImageView
-                        android:layout_width="14dp"
-                        android:layout_height="14dp"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
                         android:src="@drawable/ic_location"
-                        app:tint="?attr/colorOnSurfaceVariant"
+                        app:tint="?attr/colorPrimary"
                         android:contentDescription="@null" />
 
                     <TextView
@@ -111,10 +110,9 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
-                        android:maxLines="3"
-                        android:ellipsize="end"
-                        android:textSize="@dimen/text_body_small"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
+                        android:textStyle="bold"
+                        android:textSize="17sp"
+                        android:textColor="?attr/colorOnSurface" />
                 </LinearLayout>
             </LinearLayout>
 
