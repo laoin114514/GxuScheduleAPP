@@ -46,6 +46,16 @@ class GradeDetailsTest {
         assertFalse(GradeDetails.fresh(entry, 86400101))
     }
 
+    @Test fun batchShareRejectsOtherAccountsStaleAndAmbiguousDetails() {
+        val entry = GradeDetailEntity(GradeDetails.key("alice", grade), 4, GradeDetails.fingerprint(grade),
+            GradeDetails.encode(GradeDetail().apply { usualScore = "95" }), 100)
+        fun match(vararg grades: GradeEntity) = GradeDetails.matchCached("alice", grades.toList(), listOf(entry))
+        assertEquals("95", match(grade)[grade]?.usualScore)
+        assertTrue(match(grade.copy(score = "70")).isEmpty())
+        assertTrue(match(grade, grade.copy(examNature = "补考")).isEmpty())
+        assertTrue(GradeDetails.matchCached("bob", listOf(grade), listOf(entry)).isEmpty())
+    }
+
     @Test fun offlineReopenAndRaceGuards() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-grades-cache"

@@ -24,6 +24,9 @@ interface GradeDao {
     @Query("SELECT * FROM grade_details WHERE recordKey = :key")
     suspend fun detail(key: String): GradeDetailEntity?
 
+    @Query("SELECT * FROM grade_details WHERE semesterId IN (:semesterIds)")
+    suspend fun detailsForTerms(semesterIds: List<Long>): List<GradeDetailEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveDetail(detail: GradeDetailEntity)
 

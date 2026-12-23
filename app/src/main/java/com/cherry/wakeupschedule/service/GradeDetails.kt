@@ -71,6 +71,32 @@ internal object GradeDetails {
     fun fresh(entry: GradeDetailEntity, now: Long): Boolean =
         now - entry.fetchedAt in 0 until 24 * 60 * 60 * 1000L
 
+    /** 批量分享只读本地缓存，沿用单科详情的账号、唯一性和成绩版本校验。 */
+    suspend fun cachedForShare(context: Context, account: String, grades: List<GradeEntity>) =
+        withContext(Dispatchers.IO) {
+            val dao = AppDatabase.getInstance(context).gradeDao()
+            val entries = dao.detailsForTerms(grades.map { it.semesterId }.distinct())
+            matchCached(account, grades, entries)
+        }
+
+    internal fun matchCached(
+        account: String, grades: List<GradeEntity>, entries: List<GradeDetailEntity>
+    ): Map<GradeEntity, GradeDetail> {
+        if (account.isBlank() || entries.isEmpty()) return emptyMap()
+        val records = entries.associateBy { it.recordKey }
+        val counts = grades.groupingBy { Triple(it.semesterId, it.classId, it.studentId) }.eachCount()
+        return buildMap {
+            for (grade in grades) {
+                if (grade.classId.isBlank() || grade.studentId.isBlank() ||
+                    counts[Triple(grade.semesterId, grade.classId, grade.studentId)] != 1) continue
+                val entry = records[key(account, grade)] ?: continue
+                if (entry.fingerprint != fingerprint(grade)) continue
+                val detail = runCatching { decode(entry.payload) }.getOrNull() ?: continue
+                put(grade, detail)
+            }
+        }
+    }
+
     class Record(
         private val db: AppDatabase,
         private val grade: GradeEntity,

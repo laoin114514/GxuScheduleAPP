@@ -548,23 +548,32 @@ class GradeQueryActivity : BaseActivity() {
     private var sharing = false
 
     private fun shareGrades(allSemesters: Boolean) {
+        val semesterId = if (allSemesters) null else currentSemester()?.id ?: return toast("请先选择学期")
+        shareRows(JwxtAuthManager.getBoundUsername()) { account ->
+            val grades = if (semesterId == null) gradeDataManager.loadAllGrades()
+                else gradeDataManager.loadGrades(semesterId)
+            if (grades.isEmpty()) {
+                toast(if (allSemesters) "暂无可分享成绩" else "本学期暂无可分享成绩")
+                return@shareRows emptyList()
+            }
+            val labels = SemesterManager.getAll().associate { it.id to it.label }
+            val details = GradeDetails.cachedForShare(applicationContext, account, grades)
+            GradeShare.rows(grades, labels, details)
+        }
+    }
+
+    private fun shareRows(account: String, load: suspend (String) -> List<GradeShare.Row>) {
         if (hidden) return toast("请先显示成绩")
         if (querying || sharing) return toast("请稍候再分享")
-        val account = JwxtAuthManager.getBoundUsername()
-        val semesterId = if (allSemesters) null else currentSemester()?.id ?: return toast("请先选择学期")
+        fun allowed() = !hidden && account == JwxtAuthManager.getBoundUsername()
+        if (!allowed()) return
         sharing = true
         lifecycleScope.launch {
             try {
-                val grades = if (semesterId == null) gradeDataManager.loadAllGrades()
-                    else gradeDataManager.loadGrades(semesterId)
-                if (hidden || account != JwxtAuthManager.getBoundUsername()) return@launch
-                if (grades.isEmpty()) {
-                    toast(if (allSemesters) "暂无可分享成绩" else "本学期暂无可分享成绩")
-                    return@launch
-                }
-                val labels = SemesterManager.getAll().associate { it.id to it.label }
-                val intent = GradeShare.prepare(this@GradeQueryActivity, GradeShare.rows(grades, labels))
-                if (!hidden && account == JwxtAuthManager.getBoundUsername()) startActivity(intent)
+                val rows = load(account)
+                if (rows.isEmpty() || !allowed()) return@launch
+                val intent = GradeShare.prepare(this@GradeQueryActivity, rows)
+                if (allowed()) startActivity(intent)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -614,9 +623,9 @@ class GradeQueryActivity : BaseActivity() {
         }
         val dialog = GradeDetailDialog.show(this, grade)
         dialog.bind()
-        dialog.actions(share = {
-            if (hidden) toast("请先显示成绩")
-            else shareCard(GradeShare.row(grade, adapter.labels).lines())
+        val account = JwxtAuthManager.getBoundUsername()
+        dialog.actions(share = { detail ->
+            shareRows(account) { listOf(GradeShare.row(grade, adapter.labels, detail)) }
         }, course = {
             courseTimes(grade.semesterId, grade.courseName)
         }, impact = {

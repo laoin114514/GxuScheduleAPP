@@ -81,6 +81,10 @@ class GradeDetailDialog private constructor(
         loading.visibility = if (busy) View.VISIBLE else View.GONE
         message.visibility = View.VISIBLE
         message.text = text
+        findViewById<View>(R.id.btn_grade_share).apply {
+            isEnabled = !busy || latest != null
+            alpha = if (isEnabled) 1f else 0.45f
+        }
         findViewById<View>(R.id.btn_detail_refresh).apply {
             visibility = if (refresh != null && !busy) View.VISIBLE else View.GONE
             setOnClickListener { refresh?.invoke() }
@@ -126,8 +130,8 @@ class GradeDetailDialog private constructor(
         if (expanded) fields.forEach { (label, value) -> content.row(label, value.orEmpty()) }
     }
 
-    fun actions(impact: () -> Unit, share: () -> Unit, course: () -> Unit) {
-        findViewById<View>(R.id.btn_grade_share).setOnClickListener { share() }
+    fun actions(impact: () -> Unit, share: (GradeDetail?) -> Unit, course: () -> Unit) {
+        findViewById<View>(R.id.btn_grade_share).setOnClickListener { share(latest) }
         findViewById<View>(R.id.btn_grade_more).setOnClickListener {
             StyledDialog.Builder(context).title("成绩操作")
                 .items(listOf("反推期末最低分", "查看绩点贡献", "查看对应课表")) {

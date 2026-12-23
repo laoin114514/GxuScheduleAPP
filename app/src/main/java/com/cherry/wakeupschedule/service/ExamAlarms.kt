@@ -1,17 +1,12 @@
 package com.cherry.wakeupschedule.service
 
-import android.annotation.SuppressLint
 import android.app.AlarmManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.app.NotificationCompat
-import com.cherry.wakeupschedule.ExamScheduleActivity
-import com.cherry.wakeupschedule.R
 import com.cherry.wakeupschedule.model.AppDatabase
 import com.cherry.wakeupschedule.model.ExamScheduleEntity
 import com.cherry.wakeupschedule.ui.screen.exam.ExamEvents
@@ -23,7 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal object ExamAlarms {
-    private const val CHANNEL = "exam_reminders"
     private fun prefs(c: Context) = c.getSharedPreferences("exam_alerts", Context.MODE_PRIVATE)
     private fun alarm(c: Context, key: String) = PendingIntent.getBroadcast(c, 0,
         Intent(c, ExamAlarmReceiver::class.java).setData(Uri.parse("gxu://exam/$key")),
@@ -51,8 +45,9 @@ internal object ExamAlarms {
     @Synchronized fun clear(c: Context) {
         prefs(c).all.keys.forEach { cancel(c, it) }
         cancel(c, NEXT)
+        cancel(c, ExamNotifications.TEST)
         val manager = c.getSystemService(NotificationManager::class.java)
-        manager.activeNotifications.filter { it.notification.channelId == CHANNEL }.forEach {
+        manager.activeNotifications.filter { it.notification.channelId == ExamNotifications.CHANNEL }.forEach {
             manager.cancel(it.tag, it.id)
         }
         changes(c).edit().clear().apply()
@@ -82,11 +77,9 @@ internal object ExamAlarms {
         publish(c, list)
     }
 
-    @SuppressLint("MissingPermission")
     @Synchronized private fun publish(c: Context, list: List<ExamScheduleEntity>) {
         // Remove legacy per-exam alarms before scheduling the global reminder.
         prefs(c).all.keys.filter { it != OFFSET }.forEach { cancel(c, it) }
-        val alarms = c.getSystemService(AlarmManager::class.java)
         val manager = c.getSystemService(NotificationManager::class.java)
         val now = System.currentTimeMillis()
         val offset = minutes(c)
@@ -95,40 +88,36 @@ internal object ExamAlarms {
             cancel(c, NEXT)
             return
         }
-        val active = now >= plan.trigger
-        val at = if (active) plan.end else plan.trigger
-        val pending = alarm(c, NEXT)
+        schedule(c, NEXT, plan.nextTransition(now))
+        if (now < plan.trigger || !manager.areNotificationsEnabled()) {
+            manager.cancel(NEXT, 1)
+            return
+        }
+        ExamNotifications.post(c, NEXT, plan, now)
+    }
+
+    fun scheduleTest(c: Context) {
+        cancel(c, ExamNotifications.TEST)
+        schedule(c, ExamNotifications.TEST, System.currentTimeMillis() + 8_000L)
+    }
+
+    private fun schedule(c: Context, key: String, at: Long) {
+        val alarms = c.getSystemService(AlarmManager::class.java)
+        val pending = alarm(c, key)
         try {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
         } catch (_: SecurityException) {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
         }
-        if (!active || !manager.areNotificationsEnabled()) {
-            manager.cancel(NEXT, 1)
-            return
-        }
-        val exam = plan.exam
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "考试提醒", NotificationManager.IMPORTANCE_HIGH))
-        val content = PendingIntent.getActivity(c, 0, Intent(c, ExamScheduleActivity::class.java)
-            .putExtra("exam_term", exam.semesterId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val body = "${ExamScheduleStats.timeLabel(exam.examTime)} · ${ExamScheduleStats.locationLabel(exam)}"
-        val notice = NotificationCompat.Builder(c, CHANNEL)
-            .setSmallIcon(R.drawable.ic_mtrl_event_note)
-            .setContentTitle("考试 · ${exam.courseName}").setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(content).setOngoing(true).setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setWhen(plan.start).setShowWhen(true)
-            .addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
-            .setTimeoutAfter(plan.end - now).build()
-        val previous = manager.activeNotifications.firstOrNull { it.tag == NEXT }
-        if (previous != null && previous.notification.`when` != plan.start) manager.cancel(NEXT, 1)
-        manager.notify(NEXT, 1, notice)
     }
 }
 
 class ExamAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.data?.lastPathSegment == ExamNotifications.TEST) {
+            ExamNotifications.postTest(context)
+            return
+        }
         val token = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -140,7 +129,17 @@ class ExamAlarmReceiver : BroadcastReceiver() {
     }
 }
 
-internal data class ExamReminderPlan(val exam: ExamScheduleEntity, val start: Long, val end: Long, val trigger: Long)
+internal data class ExamReminderPlan(val exam: ExamScheduleEntity, val start: Long, val end: Long, val trigger: Long) {
+    // 提前数天的提醒先显示时间与地点，临近开考才切换为实时倒计时。
+    val countdownAt: Long get() = maxOf(trigger, start - 60 * 60_000L)
+
+    fun nextTransition(now: Long): Long = when {
+        now < trigger -> trigger
+        now < countdownAt -> countdownAt
+        now < start -> start
+        else -> end
+    }
+}
 
 internal fun nextReminder(exams: List<ExamScheduleEntity>, minutes: Int, now: Long): ExamReminderPlan? =
     exams.mapNotNull { exam ->

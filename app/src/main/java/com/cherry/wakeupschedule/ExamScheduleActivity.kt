@@ -1,6 +1,11 @@
 package com.cherry.wakeupschedule
 
 import android.os.Bundle
+import android.os.Build
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
+import com.cherry.wakeupschedule.service.ExamNotifications
 import com.cherry.wakeupschedule.service.ExamAlarms
 import com.cherry.wakeupschedule.ui.screen.exam.ExamEvents
 import com.cherry.wakeupschedule.ui.component.DialogDetails
@@ -347,6 +352,82 @@ class ExamScheduleActivity : BaseActivity() {
         }.show()
     }
 
+    private fun promptForNotificationsOnce(afterGrant: (() -> Unit)? = null): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        val prompts = getSharedPreferences("exam_prompts", MODE_PRIVATE)
+        if (prompts.getBoolean("asked", false)) return false
+        prompts.edit().putBoolean("asked", true).apply()
+        reminder = afterGrant
+        requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        return true
+    }
+
+    private val notificationSettings = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) {
+        // 在通知被禁用时错过了触发点，返回页面后立即补发仍在提醒时段内的考试。
+        if (JwxtAuthManager.isBound() && ExamAlarms.minutes(this) != -2) {
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                ExamAlarms.refresh(applicationContext)
+            }
+        }
+    }
+
+    private fun notificationDisplay() {
+        val manager = getSystemService(NotificationManager::class.java)
+        val channel = ExamNotifications.channel(this)
+        val ordinary = ExamNotifications.ordinary(this)
+        val vivo = listOf(Build.BRAND, Build.MANUFACTURER).any {
+            it.equals("vivo", true) || it.equals("iQOO", true)
+        }
+        val instructions = buildString {
+            append(ExamNotifications.status(this@ExamScheduleActivity))
+            append("\n\n请在系统设置中允许锁屏通知。锁屏看不到常驻提醒时，可改用普通通知测试。")
+            if (vivo) append("\n\n原子岛和熄屏卡片需要 vivo 原子通知场景接入，目前未接入。熄屏图标请在系统「熄屏显示」中查看可选应用。")
+            else if (Build.VERSION.SDK_INT >= 36) append("\n\n常驻模式下，开考前一小时至考试结束会请求系统实时通知。")
+        }
+        fun openSettings(action: String) {
+            val intent = Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            if (action == Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) {
+                intent.putExtra(Settings.EXTRA_CHANNEL_ID, ExamNotifications.CHANNEL)
+            }
+            runCatching { notificationSettings.launch(intent) }.onFailure {
+                toast("系统未提供此入口，请在设置中查看应用通知")
+            }
+        }
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        fun test() {
+            ExamAlarms.scheduleTest(this)
+            toast("请现在锁屏，测试通知显示 90 秒后消失")
+        }
+        options += "锁屏测试（约 8 秒后发送）" to {
+            when {
+                !manager.areNotificationsEnabled() -> {
+                    if (!promptForNotificationsOnce(::test)) openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                }
+                channel.importance == NotificationManager.IMPORTANCE_NONE ->
+                    openSettings(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                else -> test()
+            }
+        }
+        options += (if (ordinary) "切换为常驻通知" else "切换为普通通知") to {
+            ExamNotifications.setOrdinary(this, !ordinary)
+            manager.cancel(ExamNotifications.TEST, 1)
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                ExamAlarms.refresh(applicationContext)
+            }
+            toast(if (ordinary) "已切换为常驻通知" else "已切换为普通通知")
+        }
+        options += "应用通知与锁屏设置" to { openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
+        options += "考试提醒类别设置" to { openSettings(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) }
+        if (Build.VERSION.SDK_INT >= 36) {
+            options += "Android 实时通知设置" to { openSettings("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS") }
+        }
+        StyledDialog.Builder(this).title("提醒显示与测试").message(instructions)
+            .items(options.map { it.first }) { options[it].second() }.negativeButton("关闭").show()
+    }
+
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
         val offset = ExamAlarms.minutes(this)
         menu.add("全部考试提醒").apply {
@@ -366,6 +447,7 @@ class ExamScheduleActivity : BaseActivity() {
             }
             menu.add("提醒时间 · $label").setOnMenuItemClickListener { reminders(); true }
         }
+        menu.add("提醒显示与测试").setOnMenuItemClickListener { notificationDisplay(); true }
         menu.add("考试月历").setOnMenuItemClickListener {
             val days = semesterExams.groupBy { ExamScheduleStats.dateOf(it.examTime) }.filterKeys { it != null }
             if (days.isEmpty()) toast("暂无已确定日期的考试") else {
@@ -458,15 +540,8 @@ class ExamScheduleActivity : BaseActivity() {
         adapter.courseColors = courses.groupBy { it.name }
             .mapValues { (_, entries) -> entries.map { it.color }.distinct().singleOrNull() ?: 0 }
         semesterExams = data
-        if (ExamAlarms.minutes(this) != -2 && android.os.Build.VERSION.SDK_INT >= 33 &&
-            data.any { (ExamScheduleStats.endAt(it.examTime) ?: 0L) > now } &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            val prompts = getSharedPreferences("exam_prompts", MODE_PRIVATE)
-            if (!prompts.getBoolean("asked", false)) {
-                prompts.edit().putBoolean("asked", true).apply()
-                requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
+        if (ExamAlarms.minutes(this) != -2 && data.any { (ExamScheduleStats.endAt(it.examTime) ?: 0L) > now }) {
+            promptForNotificationsOnce()
         }
         val focus = ExamScheduleStats.focus(data, now)
         findViewById<TextView>(R.id.exam_focus).apply {

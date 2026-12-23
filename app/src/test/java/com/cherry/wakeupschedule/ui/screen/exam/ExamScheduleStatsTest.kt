@@ -56,6 +56,18 @@ class ExamScheduleStatsTest {
     }
 
     @Test
+    fun countdownTransitionsRespectReminderOffset() {
+        val early = nextReminder(listOf(exam()), 1440, 0)!!
+        assertEquals(early.trigger, early.nextTransition(0))
+        assertEquals(early.start - 3_600_000L, early.nextTransition(early.trigger))
+        assertEquals(early.start, early.nextTransition(early.countdownAt))
+        assertEquals(early.end, early.nextTransition(early.start))
+        val late = nextReminder(listOf(exam()), 15, 0)!!
+        assertEquals(late.trigger, late.countdownAt)
+        assertEquals(late.start, late.nextTransition(late.trigger))
+    }
+
+    @Test
     fun morningReminderNeverStartsAfterExam() {
         val early = exam(time = "2026-07-16(06:30-08:00)")
         val plan = nextReminder(listOf(early), -1, 0)!!
